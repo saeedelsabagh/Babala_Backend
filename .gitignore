@@ -1,0 +1,42 @@
+# Local credentials and environment files
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*credentials*.json
+# Dependencies, builds and test databases
+**/node_modules/
+**/target/
+**/dist/
+**/.maven-cache/
+**/.npm-cache/
+**/qa-output/
+audit-results/
+**/mysql-data/
+**/isolated-mysql/
+**/backups/
+*.sql.gz
+*.dump
+*.log
+*.pid
+*.hprof
+# Local IDE/assistant/account state
+**/.idea/
+**/.vscode/
+**/.codex/
+**/.agents/
+**/.aws/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Project-specific local data
+uploads/
