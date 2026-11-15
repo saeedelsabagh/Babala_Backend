@@ -2,7 +2,7 @@
 
 الواجهة: [Babala_Frontend](https://github.com/saeedelsabagh/Babala_Frontend). إعدادات الأسرار والنشر موضحة في [SECURITY.md](SECURITY.md).
 
-النشر على Render مع قاعدة MySQL جديدة موضح في [DEPLOY_RENDER.md](DEPLOY_RENDER.md). ملف Blueprint يتضمن خدمة MySQL وقرصاً **مدفوعين**؛ راجع التكلفة قبل إنشاء الموارد.
+النشر المجاني للتجربة موضح في [DEPLOY_RENDER.md](DEPLOY_RENDER.md): باك Render Free وقاعدة خارجية متوافقة مع MySQL. ملف Blueprint لا ينشئ خدمة قاعدة بيانات أو قرصاً مدفوعاً.
 
 Java 17 / Spring Boot 4.1.2 / MySQL. كل شركة حساب مستقل وكود فريد، والعميل يستطيع التعامل مع أكثر من شركة.
 
