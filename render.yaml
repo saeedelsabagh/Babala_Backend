@@ -1,0 +1,55 @@
+# MySQL uses a PAID private service and a 10 GB paid disk.
+# Review Render's cost summary before applying this Blueprint.
+services:
+  - type: pserv
+    name: babala-mysql
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    dockerfilePath: ./.docker/mysql/Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    disk:
+      name: babala-mysql-data
+      mountPath: /var/lib/mysql
+      sizeGB: 10
+    envVars:
+      - key: MYSQL_DATABASE
+        value: babala_db
+      - key: MYSQL_USER
+        value: babala
+      - key: MYSQL_PASSWORD
+        generateValue: true
+      - key: MYSQL_ROOT_PASSWORD
+        generateValue: true
+
+  - type: web
+    name: babala-backend
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod,render
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: MYSQL_HOST
+        fromService:
+          type: pserv
+          name: babala-mysql
+          property: host
+      - key: MYSQL_DATABASE
+        value: babala_db
+      - key: MYSQL_USER
+        value: babala
+      - key: MYSQL_PASSWORD
+        fromService:
+          type: pserv
+          name: babala-mysql
+          envVarKey: MYSQL_PASSWORD

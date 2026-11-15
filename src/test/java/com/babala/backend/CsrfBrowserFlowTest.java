@@ -17,6 +17,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CsrfBrowserFlowTest {
  @Autowired MockMvc mvc;
  @Autowired ObjectMapper json;
+ @Test void readinessIsPublicWithoutCreatingACookie() throws Exception {
+  mvc.perform(get("/api/health")).andExpect(status().isOk())
+      .andExpect(jsonPath("$.status").value("UP"))
+      .andExpect(header().doesNotExist("Set-Cookie"));
+ }
  @Test void untrustedOriginsAreRejected() throws Exception {
   mvc.perform(get("/api/auth/csrf").header("Origin","https://untrusted.example.test"))
       .andExpect(status().isForbidden());

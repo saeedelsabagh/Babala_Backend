@@ -27,7 +27,7 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth -> auth.requestMatchers("/api/auth/csrf","/api/auth/login","/api/auth/register/**","/error").permitAll()
+            .authorizeHttpRequests(auth -> auth.requestMatchers("/api/health","/api/auth/csrf","/api/auth/login","/api/auth/register/**","/error").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(ex -> ex.authenticationEntryPoint(errors).accessDeniedHandler(errors))
             .logout(logout -> logout.disable())
