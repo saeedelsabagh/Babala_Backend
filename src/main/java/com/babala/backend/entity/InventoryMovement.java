@@ -20,7 +20,7 @@ public class InventoryMovement {
     @ManyToOne(fetch=FetchType.LAZY) @JoinColumn(name="order_id") private Order order;
     @ManyToOne(fetch=FetchType.LAZY) @JoinColumn(name="order_item_id") private OrderItem orderItem;
     @ManyToOne(fetch=FetchType.LAZY,optional=false) @JoinColumn(name="merchant_id",nullable=false) private Merchant merchant;
-    @ManyToOne(fetch=FetchType.LAZY,optional=false) @JoinColumn(name="performed_by",nullable=false) private User performedBy;
+    @ManyToOne(fetch=FetchType.LAZY) @JoinColumn(name="performed_by") private User performedBy;
     @Column(length=500) private String notes;
     @CreationTimestamp @Column(nullable=false,updatable=false) private LocalDateTime createdAt;
 }

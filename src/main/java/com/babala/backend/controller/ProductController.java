@@ -11,6 +11,8 @@ import org.springframework.http.HttpStatus;
 @RestController @RequestMapping("/api") @RequiredArgsConstructor
 public class ProductController {
     private final ProductService products;
+    @GetMapping("/merchant/products/low-stock") @PreAuthorize("hasRole('MERCHANT')")
+    public PageResponse<ProductResponse> lowStock(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) { return products.lowStock(page,size); }
     @GetMapping("/merchants/{merchantId}/products") @PreAuthorize("hasAnyRole('CUSTOMER','MERCHANT')")
     public PageResponse<ProductResponse> list(@PathVariable Long merchantId,@RequestParam(defaultValue="") String query,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) { return products.list(merchantId,query,page,size); }
     @PostMapping("/merchant/products") @PreAuthorize("hasRole('MERCHANT')") @ResponseStatus(HttpStatus.CREATED)

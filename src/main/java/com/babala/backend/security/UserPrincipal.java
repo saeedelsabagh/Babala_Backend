@@ -11,4 +11,5 @@ public record UserPrincipal(Long id,String email,String password,List<String> ro
     }
     @Override public boolean isEnabled() { return active; }
     public boolean isMerchant() { return roles.contains("MERCHANT"); }
+    public boolean isAdmin() { return roles.contains("ADMIN")||roles.contains("SUPER_ADMIN"); }
 }

@@ -16,6 +16,7 @@ public class User {
     @Column(nullable=false, unique=true, length=150) private String email;
     @Column(unique=true,length=20) private String phone;
     @Column(length=20) private String backupPhone;
+    @Column(length=150) private String displayName;
     @Column(nullable=false, length=255) private String password;
     @Column(name="is_active", nullable=false) private Boolean active=true;
     @Column(name="is_verified", nullable=false) private Boolean verified=false;

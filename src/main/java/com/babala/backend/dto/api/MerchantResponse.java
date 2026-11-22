@@ -6,5 +6,5 @@ import java.time.*;
 import java.util.List;
 import com.babala.backend.entity.*;
 public record MerchantResponse(
-    Long id, String merchantCode, String businessName, String description, String phone, String governorate, String city, String street
+    Long id, String merchantCode, String businessName, String description, String phone, String governorate, String city, String street, boolean offersDelivery
 ) {}

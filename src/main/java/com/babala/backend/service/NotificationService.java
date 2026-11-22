@@ -16,6 +16,7 @@ public class NotificationService {
     private final NotificationRepository notifications;
     private final CurrentUserService current;
     public void send(User recipient,Order order,String title,String message) {
+        if(recipient==null)return;
         var notification=new Notification();notification.setUser(recipient);notification.setOrder(order);notification.setTitle(title);notification.setMessage(message);notifications.save(notification);
     }
     @Transactional(readOnly=true)

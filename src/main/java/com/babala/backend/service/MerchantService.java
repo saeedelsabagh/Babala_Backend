@@ -31,15 +31,25 @@ public class MerchantService {
     }
     @Transactional(readOnly=true)
     public MerchantProfileResponse profile() {
-        Merchant merchant=current.merchant();return new MerchantProfileResponse(response(merchant),merchant.getBankAccount(),settings.get(merchant.getId()));
+        return privateProfile(current.merchant());
     }
     public MerchantProfileResponse update(UpdateMerchantRequest request) {
         var merchant=current.merchant();merchant.setBusinessName(request.businessName().trim());merchant.setPhone(request.phone());
         merchant.setDescription(request.description());merchant.setBankAccount(request.bankAccount());merchant.setGovernorate(request.governorate());merchant.setCity(request.city());merchant.setStreet(request.street());
-        return new MerchantProfileResponse(response(merchant),merchant.getBankAccount(),settings.get(merchant.getId()));
+        merchant.setBankName(clean(request.bankName()));merchant.setAccountHolder(clean(request.accountHolder()));
+        merchant.setIban(clean(request.iban()));merchant.setInstapayAddress(clean(request.instapayAddress()));
+        merchant.setVodafoneCash(clean(request.vodafoneCash()));merchant.setWalletName(clean(request.walletName()));merchant.setWalletNumber(clean(request.walletNumber()));
+        if(request.offersDelivery()!=null)merchant.setOffersDelivery(request.offersDelivery());
+        return privateProfile(merchant);
+    }
+    private String clean(String value) { return value==null||value.isBlank()?null:value.trim(); }
+    private MerchantProfileResponse privateProfile(Merchant merchant) {
+        return new MerchantProfileResponse(response(merchant),merchant.getBankAccount(),settings.get(merchant.getId()),
+            merchant.getBankName(),merchant.getAccountHolder(),merchant.getIban(),merchant.getInstapayAddress(),
+            merchant.getVodafoneCash(),merchant.getWalletName(),merchant.getWalletNumber());
     }
     public static MerchantResponse response(Merchant merchant) {
-        return new MerchantResponse(merchant.getId(),merchant.getMerchantCode(),merchant.getBusinessName(),merchant.getDescription(),merchant.getPhone(),merchant.getGovernorate(),merchant.getCity(),merchant.getStreet());
+        return new MerchantResponse(merchant.getId(),merchant.getMerchantCode(),merchant.getBusinessName(),merchant.getDescription(),merchant.getPhone(),merchant.getGovernorate(),merchant.getCity(),merchant.getStreet(),Boolean.TRUE.equals(merchant.getOffersDelivery()));
     }
 
 }

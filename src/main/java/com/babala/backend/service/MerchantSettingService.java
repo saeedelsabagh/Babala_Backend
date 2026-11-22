@@ -24,11 +24,12 @@ public class MerchantSettingService {
     @CacheEvict(cacheNames="merchantSettings",key="#merchantId")
     public SettingsResponse update(Long merchantId,UpdateSettingsRequest request) {
         var setting=settings.findByMerchantId(merchantId).orElseThrow(() -> new ResourceNotFoundException("Settings not found"));
+        if(request.requiresLogin()!=null)setting.setRequiresLogin(request.requiresLogin());
         setting.setAcceptsOrders(request.acceptsOrders());setting.setAllowsShipping(request.allowsShipping());setting.setAllowsPickup(request.allowsPickup());
         setting.setShowProductPrices(request.showProductPrices());setting.setShowProductQuantities(request.showProductQuantities());setting.setEstimatedPreparationMinutes(request.estimatedPreparationMinutes());
         return response(setting);
     }
     private SettingsResponse response(MerchantSetting setting) {
-        return new SettingsResponse(setting.getAcceptsOrders(),setting.getAllowsShipping(),setting.getAllowsPickup(),setting.getShowProductPrices(),setting.getShowProductQuantities(),setting.getEstimatedPreparationMinutes());
+        return new SettingsResponse(setting.getAcceptsOrders(),setting.getAllowsShipping(),setting.getAllowsPickup(),setting.getShowProductPrices(),setting.getShowProductQuantities(),setting.getEstimatedPreparationMinutes(),Boolean.TRUE.equals(setting.getRequiresLogin()));
     }
 }

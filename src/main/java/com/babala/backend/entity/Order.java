@@ -15,6 +15,7 @@ public class Order {
     @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
     @Column(nullable=false,unique=true,length=30) private String orderNumber;
     @Version @Column(nullable=false) private Long version;
+    @Column(unique=true,length=36) private String guestRequestId;
     @ManyToOne(fetch=FetchType.LAZY,optional=false) @JoinColumn(name="merchant_id",nullable=false) private Merchant merchant;
     @ManyToOne(fetch=FetchType.LAZY,optional=false) @JoinColumn(name="customer_id",nullable=false) private Customer customer;
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR) @Enumerated(EnumType.STRING) @Column(nullable=false,length=20) private FulfillmentType fulfillmentType;

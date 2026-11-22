@@ -8,6 +8,9 @@ import java.util.*;
 import java.math.BigDecimal;
 import java.time.*;
 public interface OrderRepository extends JpaRepository<Order,Long> {
+    Optional<Order> findByGuestRequestId(String requestId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select o from Order o where o.id=:id")
+    Optional<Order> lockForDelivery(@Param("id") Long id);
     Optional<Order> findByIdAndMerchantId(Long id,Long merchantId);
     Optional<Order> findByIdAndCustomerId(Long id,Long customerId);
     @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select o from Order o where o.id=:id and o.merchant.id=:merchant")
@@ -20,7 +23,11 @@ public interface OrderRepository extends JpaRepository<Order,Long> {
     @EntityGraph(attributePaths={"customer","customer.user","merchant"})
     Page<Order> findByCustomerId(Long customerId,Pageable page);
     @EntityGraph(attributePaths={"customer","customer.user","merchant"})
+    Page<Order> findByCustomerIdAndStatusNot(Long customerId,OrderStatus status,Pageable page);
+    @EntityGraph(attributePaths={"customer","customer.user","merchant"})
     Page<Order> findByMerchantIdAndCustomerId(Long merchantId,Long customerId,Pageable page);
+    @EntityGraph(attributePaths={"customer","customer.user","merchant"})
+    Page<Order> findByMerchantIdAndCustomerIdAndStatusNot(Long merchantId,Long customerId,OrderStatus status,Pageable page);
     long countByMerchantId(Long merchantId);
     long countByMerchantIdAndStatus(Long merchantId,OrderStatus status);
     long countByMerchantIdAndCustomerId(Long merchantId,Long customerId);

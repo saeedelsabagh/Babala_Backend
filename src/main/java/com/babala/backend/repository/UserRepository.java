@@ -8,6 +8,12 @@ import java.util.*;
 import java.math.BigDecimal;
 import java.time.*;
 public interface UserRepository extends JpaRepository<User,Long> {
+    @Query("select u from User u where (:type='' or exists(select r.id from UserRole r where r.user.id=u.id and r.role.name=:type) or (:type='DELIVERY' and exists(select m.id from Merchant m where m.user.id=u.id and m.offersDelivery=true))) and (u.email like concat(:q,'%') escape '!' or u.phone like concat(:q,'%') escape '!' or u.displayName like concat(:q,'%') escape '!' or exists(select c.id from Customer c where c.user.id=u.id and c.fullName like concat(:q,'%') escape '!') or exists(select m.id from Merchant m where m.user.id=u.id and (m.businessName like concat(:q,'%') escape '!' or m.merchantCode like concat(:q,'%') escape '!')))")
+    Page<User> adminSearch(@Param("q") String query,@Param("type") String type,Pageable page);
+    @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select u from User u where u.id=:id")
+    Optional<User> lockById(@Param("id") Long id);
+    @Query("select count(ur) from UserRole ur where ur.role.name in ('ADMIN','SUPER_ADMIN')")
+    long countAdministrators();
     String SECURITY_SELECT="""
         select u.id as id,u.email as email,u.password as password,u.active as active,
             u.deletedAt as deletedAt,r.name as roleName,m.id as merchantId,c.id as customerId

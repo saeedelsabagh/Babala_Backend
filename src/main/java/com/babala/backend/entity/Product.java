@@ -21,6 +21,7 @@ public class Product {
     @Column(nullable=false,precision=12,scale=2) private BigDecimal price;
     @Column(nullable=false,length=30) private String unitName;
     @Column(nullable=false) private Boolean available=true;
+    @Column(precision=12,scale=3) private BigDecimal lowStockThreshold;
     @CreationTimestamp @Column(nullable=false,updatable=false) private LocalDateTime createdAt;
     @UpdateTimestamp @Column(nullable=false) private LocalDateTime updatedAt;
 }

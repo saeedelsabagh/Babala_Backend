@@ -11,6 +11,11 @@ import org.springframework.http.HttpStatus;
 @RestController @RequestMapping("/api") @RequiredArgsConstructor
 public class OrderController {
     private final OrderService orders;
+    private final MerchantInboxService inbox;
+    @GetMapping("/merchant/orders/inbox") @PreAuthorize("hasRole('MERCHANT')")
+    public PageResponse<MerchantInboxService.Entry> inbox(@RequestParam(defaultValue="") String query,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) { return inbox.list(query,page,size); }
+    @GetMapping("/merchant/orders/new-count") @PreAuthorize("hasRole('MERCHANT')")
+    public java.util.Map<String,Long> newCount() { return java.util.Map.of("count",orders.newCount()); }
     @PostMapping("/customer/orders") @PreAuthorize("hasRole('CUSTOMER')") @ResponseStatus(HttpStatus.CREATED)
     public OrderResponse create(@Valid @RequestBody com.babala.backend.dto.order.CreateOrderRequest request) { return orders.create(request); }
     @GetMapping("/customer/orders") @PreAuthorize("hasRole('CUSTOMER')")

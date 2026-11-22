@@ -6,5 +6,5 @@ import java.time.*;
 import java.util.List;
 import com.babala.backend.entity.*;
 public record DashboardResponse(
-    long orderCount, long newOrders, long productCount, long customerCount, long openComplaints, BigDecimal sales
+    long orderCount, long newOrders, long productCount, long customerCount, long openComplaints, BigDecimal sales, long deliveryOrderCount, long totalOrderCount
 ) {}

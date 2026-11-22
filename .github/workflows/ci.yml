@@ -2,9 +2,32 @@ name: Backend checks
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_ROOT_HOST: "%"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      BABALA_TEST_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/babala_api?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      BABALA_TEST_ADMIN_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/babala_admin?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      BABALA_TEST_CODE_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/babala_codes?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      BABALA_TEST_MYSQL_USER: root
+      BABALA_TEST_MYSQL_PASSWORD: ""
     steps:
       - uses: actions/checkout@v7
         with:
@@ -15,3 +38,5 @@ jobs:
           java-version: '17'
           cache: maven
       - run: mvn --batch-mode --no-transfer-progress verify
+      - name: Build production image
+        run: docker build --tag babala-backend:ci .

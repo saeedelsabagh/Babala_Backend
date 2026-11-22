@@ -19,6 +19,7 @@ public class MerchantSetting {
     @Column(nullable=false) private Boolean allowsPickup=true;
     @Column(nullable=false) private Boolean showProductPrices=true;
     @Column(nullable=false) private Boolean showProductQuantities=true;
+    @Column(nullable=false) private Boolean requiresLogin=false;
     private Integer estimatedPreparationMinutes;
     @CreationTimestamp @Column(nullable=false,updatable=false) private LocalDateTime createdAt;
     @UpdateTimestamp @Column(nullable=false) private LocalDateTime updatedAt;

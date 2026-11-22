@@ -6,5 +6,7 @@ import java.time.*;
 import java.util.List;
 import com.babala.backend.entity.*;
 public record MerchantProfileResponse(
-    MerchantResponse merchant, String bankAccount, SettingsResponse settings
+    MerchantResponse merchant, String bankAccount, SettingsResponse settings,
+    String bankName, String accountHolder, String iban, String instapayAddress,
+    String vodafoneCash, String walletName, String walletNumber
 ) {}

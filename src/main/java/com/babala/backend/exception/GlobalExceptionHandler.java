@@ -20,6 +20,10 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
  private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+ @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+ public ResponseEntity<ApiErrorResponse> handleStatus(org.springframework.web.server.ResponseStatusException ex,HttpServletRequest req) {
+  return build(HttpStatus.valueOf(ex.getStatusCode().value()),ex.getReason(),req,Map.of());
+ }
  @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
  public ResponseEntity<ApiErrorResponse> handleMalformedRequest(Exception ex, HttpServletRequest req) {
   return build(HttpStatus.BAD_REQUEST, "Invalid request body or parameter type", req, Map.of());

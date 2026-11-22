@@ -13,6 +13,7 @@ import java.util.*;
 
 @Service @RequiredArgsConstructor @Transactional
 public class OrderService {
+    private final DeliveryRequestRepository deliveryRequests;
     private final OrderRepository orders;
     private final OrderItemRepository items;
     private final OrderShippingDetailRepository shippingDetails;
@@ -33,6 +34,9 @@ public class OrderService {
         if(request.customerId()!=null&&!request.customerId().equals(customer.getId()))throw new AccessDeniedException("You can only order for yourself");
         // Serialize this customer's first relationship/address creation across simultaneous requests.
         customer=customers.lockById(customer.getId()).orElseThrow();
+        return detail(createFor(request,customer,current.user()));
+    }
+    public Order createFor(com.babala.backend.dto.order.CreateOrderRequest request,Customer customer,User actor) {
         Merchant merchant=merchants.active(request.merchantId());
         SettingsResponse policy=settings.get(merchant.getId());
         if(!policy.acceptsOrders())throw new BusinessRuleException("Merchant is not accepting orders");
@@ -59,23 +63,23 @@ public class OrderService {
             checkAmount(lineTotal);
             var line=new OrderItem();line.setOrder(order);line.setMerchant(merchant);line.setProduct(product);line.setProductName(product.getName());line.setUnitName(product.getUnitName());line.setUnitPrice(product.getPrice());line.setQuantity(entry.getValue());line.setDiscount(BigDecimal.ZERO);line.setLineTotal(lineTotal);items.save(line);
             stock.setQuantity(stock.getQuantity().subtract(entry.getValue()));
-            saveMovement(stock,order,line,entry.getValue().negate(),MovementType.SALE);
+            saveMovement(stock,order,line,entry.getValue().negate(),MovementType.SALE,actor);
             subtotal=subtotal.add(lineTotal);
         }
         checkAmount(subtotal);order.setSubtotal(subtotal);order.setTotalAmount(subtotal);
         var link=existing.orElseGet(MerchantCustomer::new);
         if(link.getId()==null){link.setMerchant(merchant);link.setCustomer(customer);link.setFirstOrderAt(LocalDateTime.now());}
         link.setLastOrderAt(LocalDateTime.now());merchantCustomers.save(link);
-        saveHistory(order,null,null);
+        saveHistory(order,null,actor==null?"Guest order":null,actor);
         notifications.send(merchant.getUser(),order,"New order",order.getOrderNumber());
         notifications.send(customer.getUser(),order,"Order received",order.getOrderNumber());
-        orders.flush();return detail(order);
+        orders.flush();return order;
     }
     @Transactional(readOnly=true)
     public PageResponse<OrderSummaryResponse> merchantList(String query,OrderStatus status,OrderListView view,int page,int size) {
         var visible=switch(view) {
-            case ALL -> EnumSet.allOf(OrderStatus.class);
-            case ACTIVE -> EnumSet.of(OrderStatus.NEW,OrderStatus.CONFIRMED,OrderStatus.PREPARING,OrderStatus.CANCELLED);
+            case ALL -> EnumSet.complementOf(EnumSet.of(OrderStatus.CANCELLED));
+            case ACTIVE -> EnumSet.of(OrderStatus.NEW,OrderStatus.CONFIRMED,OrderStatus.PREPARING);
             case SHIPPING -> EnumSet.of(OrderStatus.SHIPPED,OrderStatus.DELIVERED,OrderStatus.COMPLETED);
             case PICKUP -> EnumSet.of(OrderStatus.READY_FOR_PICKUP,OrderStatus.COMPLETED);
         };
@@ -84,14 +88,21 @@ public class OrderService {
     }
     @Transactional(readOnly=true)
     public PageResponse<OrderSummaryResponse> customerList(int page,int size) {
-        return PageResponse.from(orders.findByCustomerId(current.customer().getId(),Paging.of(page,size)).map(this::summary));
+        return PageResponse.from(orders.findByCustomerIdAndStatusNot(current.customer().getId(),OrderStatus.CANCELLED,Paging.of(page,size)).map(this::summary));
     }
     @Transactional(readOnly=true)
     public PageResponse<OrderSummaryResponse> forCustomer(Long customerId,int page,int size) {
-        return PageResponse.from(orders.findByMerchantIdAndCustomerId(current.merchant().getId(),customerId,Paging.of(page,size)).map(this::summary));
+        return PageResponse.from(orders.findByMerchantIdAndCustomerIdAndStatusNot(current.merchant().getId(),customerId,OrderStatus.CANCELLED,Paging.of(page,size)).map(this::summary));
     }
     @Transactional(readOnly=true)
+    public long newCount() { return orders.countByMerchantIdAndStatus(current.merchant().getId(),OrderStatus.NEW); }
+    @Transactional(readOnly=true)
     public OrderResponse get(Long id) { return detail(accessible(id)); }
+    @Transactional(readOnly=true)
+    public OrderResponse adminGet(Long id) {
+        if(!current.principal().isAdmin())throw new AccessDeniedException("Access denied");
+        return detail(orders.findById(id).orElseThrow(()->new ResourceNotFoundException("Order not found")));
+    }
     public Order accessible(Long id) {
         if(current.principal().isMerchant())return orders.findByIdAndMerchantId(id,current.merchant().getId()).orElseThrow(() -> new ResourceNotFoundException("Order not found"));
         return orders.findByIdAndCustomerId(id,current.customer().getId()).orElseThrow(() -> new ResourceNotFoundException("Order not found"));
@@ -115,28 +126,45 @@ public class OrderService {
     }
     private void transition(Order order,OrderStatus next,String notes) {
         OrderStatus previous=order.getStatus();
-        if(next==OrderStatus.CANCELLED)restoreStock(order);
+        if(next==OrderStatus.CANCELLED) {
+            restoreStock(order);
+            shipments.findByOrderId(order.getId()).ifPresent(s->s.setDeliveryStatus(DeliveryStatus.CANCELLED));
+            deliveryRequests.lockActive(order.getId(),List.of(DeliveryRequestStatus.PENDING,DeliveryRequestStatus.ACCEPTED)).forEach(request->request.setStatus(DeliveryRequestStatus.CANCELLED));
+        }
         order.setStatus(next);
         if(next==OrderStatus.SHIPPED) {
-            var shipment=new Shipment();shipment.setOrder(order);shipment.setDeliveryStatus(DeliveryStatus.SHIPPED);shipment.setShippedAt(LocalDateTime.now());
-            shipment.setTrackingNumber("BAB-"+UUID.randomUUID().toString().substring(0,12).toUpperCase(Locale.ROOT));shipments.save(shipment);
+            var shipment=shipments.findByOrderId(order.getId()).orElseGet(Shipment::new);shipment.setOrder(order);shipment.setDeliveryStatus(DeliveryStatus.SHIPPED);shipment.setShippedAt(LocalDateTime.now());shipment.setDeliveredAt(null);
+            if(shipment.getTrackingNumber()==null)shipment.setTrackingNumber("BAB-"+UUID.randomUUID().toString().substring(0,12).toUpperCase(Locale.ROOT));shipments.save(shipment);
         }
+        if(previous==OrderStatus.SHIPPED&&(next==OrderStatus.NEW||next==OrderStatus.PREPARING))shipments.findByOrderId(order.getId()).ifPresent(s->{s.setDeliveryStatus(DeliveryStatus.PENDING);s.setShippedAt(null);});
         if(next==OrderStatus.DELIVERED)shipments.findByOrderId(order.getId()).ifPresent(s -> {s.setDeliveryStatus(DeliveryStatus.DELIVERED);s.setDeliveredAt(LocalDateTime.now());});
         saveHistory(order,previous,notes);
         notifications.send(order.getCustomer().getUser(),order,"Order updated",order.getOrderNumber()+": "+next);
         notifications.send(order.getMerchant().getUser(),order,"Order updated",order.getOrderNumber()+": "+next);
         orders.flush();
     }
+    public void finishByCourier(Order order) {
+        if(order.getStatus()==OrderStatus.CANCELLED)throw new BusinessRuleException("Cancelled orders cannot be delivered");
+        if(order.getStatus()==OrderStatus.NEW||order.getStatus()==OrderStatus.CONFIRMED)transition(order,OrderStatus.PREPARING,"Delivery office confirmed fulfillment");
+        if(order.getFulfillmentType()==FulfillmentType.SHIPPING) {
+            if(order.getStatus()==OrderStatus.PREPARING)transition(order,OrderStatus.SHIPPED,"Delivered by assigned office");
+            if(order.getStatus()==OrderStatus.SHIPPED)transition(order,OrderStatus.DELIVERED,"Delivery confirmed by assigned office");
+        } else {
+            if(order.getStatus()==OrderStatus.PREPARING)transition(order,OrderStatus.READY_FOR_PICKUP,"Collected by assigned office");
+            if(order.getStatus()==OrderStatus.READY_FOR_PICKUP)transition(order,OrderStatus.COMPLETED,"Delivery confirmed by assigned office");
+        }
+    }
     private boolean allowed(Order order,OrderStatus next) {
-        return switch(order.getStatus()) {
-            case NEW -> next==OrderStatus.CONFIRMED||next==OrderStatus.PREPARING||next==OrderStatus.CANCELLED;
-            case CONFIRMED -> next==OrderStatus.PREPARING||next==OrderStatus.CANCELLED;
-            case PREPARING -> next==OrderStatus.CANCELLED||(order.getFulfillmentType()==FulfillmentType.SHIPPING?next==OrderStatus.SHIPPED:next==OrderStatus.READY_FOR_PICKUP);
-            case READY_FOR_PICKUP -> next==OrderStatus.COMPLETED||next==OrderStatus.CANCELLED;
-            case SHIPPED -> next==OrderStatus.DELIVERED;
-            case DELIVERED -> next==OrderStatus.COMPLETED;
-            default -> false;
-        };
+        var before=order.getStatus();
+        if(before==OrderStatus.DELIVERED)return next==OrderStatus.COMPLETED;
+        if(before==OrderStatus.COMPLETED||before==OrderStatus.CANCELLED)return false;
+        var handoff=order.getFulfillmentType()==FulfillmentType.SHIPPING?OrderStatus.SHIPPED:OrderStatus.READY_FOR_PICKUP;
+        boolean officePickup=Boolean.TRUE.equals(order.getMerchant().getOffersDelivery())&&order.getFulfillmentType()==FulfillmentType.PICKUP;
+        if(officePickup&&next==OrderStatus.READY_FOR_PICKUP)return false;
+        if(officePickup&&next==OrderStatus.COMPLETED)return true;
+        if(next==OrderStatus.NEW||next==OrderStatus.PREPARING||next==handoff||next==OrderStatus.CANCELLED)return true;
+        if(before==OrderStatus.NEW&&next==OrderStatus.CONFIRMED)return true; // Legacy clients.
+        return before==handoff&&next==(order.getFulfillmentType()==FulfillmentType.SHIPPING?OrderStatus.DELIVERED:OrderStatus.COMPLETED);
     }
     private void checkVersion(Order order,Long version) {
         if(!Objects.equals(order.getVersion(),version))throw new ConflictException("Order changed; reload it before editing");
@@ -150,14 +178,20 @@ public class OrderService {
         return addresses.save(address);
     }
     private void saveShippingSnapshot(Order order) {
-        var a=order.getShippingAddress();var snapshot=new OrderShippingDetail();snapshot.setOrder(order);snapshot.setRecipientName(order.getCustomer().getFullName());snapshot.setRecipientPhone(order.getCustomer().getUser().getPhone());
+        var a=order.getShippingAddress();var snapshot=new OrderShippingDetail();snapshot.setOrder(order);snapshot.setRecipientName(order.getCustomer().getFullName());snapshot.setRecipientPhone(order.getCustomer().getPhone());
         snapshot.setGovernorate(a.getGovernorate());snapshot.setCity(a.getCity());snapshot.setStreet(a.getStreet());snapshot.setFloorNumber(a.getFloorNumber());snapshot.setApartmentNumber(a.getApartmentNumber());snapshot.setAdditionalDetails(a.getAdditionalDetails());shippingDetails.save(snapshot);
     }
     private void saveHistory(Order order,OrderStatus previous,String notes) {
-        var change=new OrderStatusHistory();change.setOrder(order);change.setOldStatus(previous);change.setNewStatus(order.getStatus());change.setChangedBy(current.user());change.setNotes(notes);history.save(change);
+        saveHistory(order,previous,notes,current.user());
+    }
+    private void saveHistory(Order order,OrderStatus previous,String notes,User actor) {
+        var change=new OrderStatusHistory();change.setOrder(order);change.setOldStatus(previous);change.setNewStatus(order.getStatus());change.setChangedBy(actor);change.setNotes(notes);history.save(change);
     }
     private void saveMovement(MerchantStock stock,Order order,OrderItem item,BigDecimal quantity,MovementType type) {
-        var movement=new InventoryMovement();movement.setMerchantStock(stock);movement.setMerchant(order.getMerchant());movement.setOrder(order);movement.setOrderItem(item);movement.setQuantityChange(quantity);movement.setMovementType(type);movement.setPerformedBy(current.user());movements.save(movement);
+        saveMovement(stock,order,item,quantity,type,current.user());
+    }
+    private void saveMovement(MerchantStock stock,Order order,OrderItem item,BigDecimal quantity,MovementType type,User actor) {
+        var movement=new InventoryMovement();movement.setMerchantStock(stock);movement.setMerchant(order.getMerchant());movement.setOrder(order);movement.setOrderItem(item);movement.setQuantityChange(quantity);movement.setMovementType(type);movement.setPerformedBy(actor);movements.save(movement);
     }
     private void restoreStock(Order order) {
         var lines=new ArrayList<>(items.findByOrderIdOrderByIdAsc(order.getId()));
@@ -168,16 +202,22 @@ public class OrderService {
         }
     }
     private boolean showPrices(Order order) {
-        return current.principal().isMerchant()||settings.get(order.getMerchant().getId()).showProductPrices();
+        return current.principal().isMerchant()||current.principal().isAdmin()||settings.get(order.getMerchant().getId()).showProductPrices();
     }
     private OrderSummaryResponse summary(Order order) {
-        return new OrderSummaryResponse(order.getId(),order.getOrderNumber(),order.getMerchant().getId(),order.getCustomer().getId(),order.getCustomer().getFullName(),order.getCustomer().getUser().getPhone(),order.getFulfillmentType(),order.getStatus(),showPrices(order)?order.getTotalAmount():null,order.getVersion(),order.getCreatedAt());
+        return new OrderSummaryResponse(order.getId(),order.getOrderNumber(),order.getMerchant().getId(),order.getCustomer().getId(),order.getCustomer().getFullName(),order.getCustomer().getPhone(),order.getFulfillmentType(),order.getStatus(),showPrices(order)?order.getTotalAmount():null,order.getVersion(),order.getCreatedAt());
     }
     private OrderResponse detail(Order order) {
         boolean visible=showPrices(order);
         var lines=items.findByOrderIdOrderByIdAsc(order.getId()).stream().map(line -> new OrderItemResponse(line.getId(),line.getProduct().getId(),line.getProductName(),line.getUnitName(),line.getQuantity(),visible?line.getUnitPrice():null,visible?line.getLineTotal():null)).toList();
         String address=shippingDetails.findByOrderId(order.getId()).map(a -> String.join(", ",a.getGovernorate(),a.getCity(),a.getStreet())+(a.getFloorNumber()==null?"":" · Floor "+a.getFloorNumber())+(a.getApartmentNumber()==null?"":" · Apartment "+a.getApartmentNumber())+(a.getAdditionalDetails()==null?"":" · "+a.getAdditionalDetails())).orElse(null);
-        return new OrderResponse(summary(order),address,order.getCustomerNotes(),visible?order.getSubtotal():null,visible?order.getDiscount():null,lines);
+        String deliveryAddress=address;
+        if(deliveryAddress==null||deliveryAddress.isBlank()){
+            var fallback=addresses.findByCustomerIdAndDefaultAddressTrue(order.getCustomer().getId()).stream().findFirst();
+            if(fallback.isEmpty())fallback=addresses.findByCustomerId(order.getCustomer().getId(),org.springframework.data.domain.PageRequest.of(0,1,org.springframework.data.domain.Sort.by("id"))).stream().findFirst();
+            deliveryAddress=fallback.map(a->java.util.stream.Stream.of(a.getGovernorate(),a.getCity(),a.getStreet(),a.getFloorNumber()==null?null:"الدور "+a.getFloorNumber(),a.getApartmentNumber()==null?null:"الشقة "+a.getApartmentNumber(),a.getAdditionalDetails()).filter(v->v!=null&&!v.isBlank()).collect(java.util.stream.Collectors.joining("، "))).orElse(null);
+        }
+        return new OrderResponse(summary(order),address,order.getCustomerNotes(),visible?order.getSubtotal():null,visible?order.getDiscount():null,lines,deliveryAddress);
     }
 
 }

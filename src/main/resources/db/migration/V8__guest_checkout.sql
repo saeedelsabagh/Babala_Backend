@@ -1,0 +1,12 @@
+ALTER TABLE customers DROP FOREIGN KEY fk_customers_user_id;
+ALTER TABLE customers MODIFY user_id BIGINT NULL, ADD guest_phone VARCHAR(16) NULL;
+ALTER TABLE customers ADD CONSTRAINT fk_customers_user_id FOREIGN KEY (user_id) REFERENCES users(id);
+ALTER TABLE customers ADD CONSTRAINT ck_customer_identity CHECK (user_id IS NOT NULL OR guest_phone IS NOT NULL);
+ALTER TABLE inventory_movements DROP FOREIGN KEY fk_inventory_movements_performed_by;
+ALTER TABLE inventory_movements MODIFY performed_by BIGINT NULL;
+ALTER TABLE inventory_movements ADD CONSTRAINT fk_inventory_movements_performed_by FOREIGN KEY (performed_by) REFERENCES users(id);
+ALTER TABLE order_status_history DROP FOREIGN KEY fk_order_status_history_changed_by;
+ALTER TABLE order_status_history MODIFY changed_by BIGINT NULL;
+ALTER TABLE order_status_history ADD CONSTRAINT fk_order_status_history_changed_by FOREIGN KEY (changed_by) REFERENCES users(id);
+ALTER TABLE merchant_settings ADD requires_login BIT NOT NULL DEFAULT b'0';
+ALTER TABLE orders ADD guest_request_id VARCHAR(36) NULL, ADD CONSTRAINT uk_guest_request UNIQUE (guest_request_id);

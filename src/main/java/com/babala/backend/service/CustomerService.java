@@ -19,15 +19,20 @@ public class CustomerService {
     private final OrderRepository orders;
     private final ComplaintRepository complaints;
     private final CurrentUserService current;
+    private final MerchantCustomerDirectoryRepository directory;
+    private final DeliveryRequestRepository deliveryRequests;
+    private final MerchantRepository merchants;
+    public record BusinessCustomerProfile(CustomerResponse customer,String address,long requestCount,long pendingCount,long acceptedCount,long completedCount) {}
     @Transactional(readOnly=true)
     public PageResponse<CustomerResponse> list(String query,int page,int size) {
-        return PageResponse.from(links.search(current.merchant().getId(),Paging.prefix(query),Paging.of(page,size)).map(this::response));
+        Long merchantId=current.merchant().getId();Paging.of(page,size);
+        return PageResponse.from(directory.directory(merchantId,Paging.prefix(query),org.springframework.data.domain.PageRequest.of(page,size)).map(row->row.getKind().equals("CUSTOMER")?response(owned(row.getEntryId(),merchantId)):businessResponse(merchants.findById(row.getEntryId()).orElseThrow())));
     }
     @Transactional(readOnly=true)
     public CustomerProfileResponse profile(Long id) {
         Long merchantId=current.merchant().getId();var link=owned(id,merchantId);
         var defaultAddresses=addresses.findByCustomerIdAndDefaultAddressTrue(id).stream().map(AddressService::response).toList();
-        return new CustomerProfileResponse(response(link),defaultAddresses,orders.countByMerchantIdAndCustomerId(merchantId,id),orders.customerSales(merchantId,id),complaints.countByMerchantIdAndCustomerIdAndStatus(merchantId,id,ComplaintStatus.OPEN));
+        return new CustomerProfileResponse(response(link),defaultAddresses,orders.countByMerchantIdAndCustomerId(merchantId,id),orders.customerSales(merchantId,id),complaints.countByMerchantIdAndCustomerIdAndStatusIn(merchantId,id,List.of(ComplaintStatus.OPEN,ComplaintStatus.IN_PROGRESS)));
     }
     public CustomerResponse updateNotes(Long id,CustomerNoteRequest request) {
         var link=owned(id,current.merchant().getId());link.setBlocked(request.blocked());link.setNotes(request.notes());return response(link);
@@ -40,7 +45,9 @@ public class CustomerService {
     }
     private CustomerResponse response(MerchantCustomer link) {
         Customer customer=link.getCustomer();User user=customer.getUser();
-        return new CustomerResponse(customer.getId(),customer.getFullName(),user.getPhone(),user.getEmail(),user.getBackupPhone(),link.getBlocked(),link.getNotes());
+        return new CustomerResponse(customer.getId(),customer.getFullName(),customer.getPhone(),user==null?null:user.getEmail(),user==null?null:user.getBackupPhone(),link.getBlocked(),link.getNotes(),"CUSTOMER",null);
     }
+    public BusinessCustomerProfile businessProfile(Long senderId){var office=current.merchant();if(!deliveryRequests.existsByDeliveryMerchantIdAndOrderMerchantId(office.getId(),senderId))throw new ResourceNotFoundException("Business customer not found");var sender=merchants.findById(senderId).orElseThrow(()->new ResourceNotFoundException("Business customer not found"));String address=java.util.stream.Stream.of(sender.getGovernorate(),sender.getCity(),sender.getStreet(),sender.getFloorNumber(),sender.getApartmentNumber()).filter(Objects::nonNull).collect(java.util.stream.Collectors.joining("، "));return new BusinessCustomerProfile(businessResponse(sender),address,deliveryRequests.countByDeliveryMerchantIdAndOrderMerchantId(office.getId(),senderId),deliveryRequests.countByDeliveryMerchantIdAndOrderMerchantIdAndStatus(office.getId(),senderId,DeliveryRequestStatus.PENDING),deliveryRequests.countByDeliveryMerchantIdAndOrderMerchantIdAndStatus(office.getId(),senderId,DeliveryRequestStatus.ACCEPTED),deliveryRequests.countByDeliveryMerchantIdAndOrderMerchantIdAndStatus(office.getId(),senderId,DeliveryRequestStatus.COMPLETED));}
+    private CustomerResponse businessResponse(Merchant sender){var user=sender.getUser();return new CustomerResponse(sender.getId(),sender.getBusinessName(),sender.getPhone(),user.getEmail(),user.getBackupPhone(),false,null,"MERCHANT",sender.getMerchantCode());}
 
 }

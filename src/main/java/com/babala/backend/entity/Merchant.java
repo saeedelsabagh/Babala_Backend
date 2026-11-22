@@ -18,6 +18,14 @@ public class Merchant {
     @Column(nullable=false,length=150) private String businessName;
     @Column(columnDefinition="TEXT") private String description;
     @Column(length=100) private String bankAccount;
+    @Column(length=150) private String bankName;
+    @Column(length=150) private String accountHolder;
+    @Column(length=34) private String iban;
+    @Column(length=150) private String instapayAddress;
+    @Column(length=20) private String vodafoneCash;
+    @Column(length=100) private String walletName;
+    @Column(length=20) private String walletNumber;
+    @Column(nullable=false) private Boolean offersDelivery=false;
     @Column(length=20) private String phone;
     @Column(nullable=false,length=100) private String governorate;
     @Column(nullable=false,length=100) private String city;

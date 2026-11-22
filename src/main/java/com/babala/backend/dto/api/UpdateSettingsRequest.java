@@ -6,5 +6,5 @@ import java.time.*;
 import java.util.List;
 import com.babala.backend.entity.*;
 public record UpdateSettingsRequest(
-    @NotNull Boolean acceptsOrders, @NotNull Boolean allowsShipping, @NotNull Boolean allowsPickup, @NotNull Boolean showProductPrices, @NotNull Boolean showProductQuantities, @PositiveOrZero Integer estimatedPreparationMinutes
+    @NotNull Boolean acceptsOrders, @NotNull Boolean allowsShipping, @NotNull Boolean allowsPickup, @NotNull Boolean showProductPrices, @NotNull Boolean showProductQuantities, @PositiveOrZero Integer estimatedPreparationMinutes, Boolean requiresLogin
 ) {}

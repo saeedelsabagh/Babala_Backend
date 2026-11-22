@@ -14,6 +14,9 @@ public class CustomerController {
     private final CustomerService customers;
     private final OrderService orders;
     private final ComplaintService complaints;
+    private final DeliveryRequestService delivery;
+    @GetMapping("/business/{senderId}") public CustomerService.BusinessCustomerProfile business(@PathVariable Long senderId){return customers.businessProfile(senderId);}
+    @GetMapping("/business/{senderId}/requests") public PageResponse<DeliveryRequestResponse> businessRequests(@PathVariable Long senderId,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){return delivery.forBusinessCustomer(senderId,page,size);}
     @GetMapping
     public PageResponse<CustomerResponse> list(@RequestParam(defaultValue="") String query,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) { return customers.list(query,page,size); }
     @GetMapping("/{id}") @PreAuthorize("hasRole('MERCHANT') and @customerPrivacy.canView(#id)")

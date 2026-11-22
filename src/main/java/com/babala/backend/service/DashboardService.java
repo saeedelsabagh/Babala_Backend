@@ -18,9 +18,11 @@ public class DashboardService {
     private final ProductRepository products;
     private final MerchantCustomerRepository customers;
     private final ComplaintRepository complaints;
+    private final DeliveryRequestRepository delivery;
     @Transactional(readOnly=true)
     public DashboardResponse summary() {
-        Long id=current.merchant().getId();return new DashboardResponse(orders.countByMerchantId(id),orders.countByMerchantIdAndStatus(id,OrderStatus.NEW),products.countByMerchantId(id),customers.countByMerchantId(id),complaints.countByMerchantIdAndStatus(id,ComplaintStatus.OPEN),orders.sales(id));
+        Long id=current.merchant().getId();long own=orders.countByMerchantId(id),incoming=delivery.countIncomingOrders(id);
+        return new DashboardResponse(own,orders.countByMerchantIdAndStatus(id,OrderStatus.NEW),products.countByMerchantId(id),customers.countByMerchantId(id)+delivery.countBusinessCustomers(id),complaints.countByMerchantIdAndStatusIn(id,List.of(ComplaintStatus.OPEN,ComplaintStatus.IN_PROGRESS)),orders.sales(id),incoming,own+incoming);
     }
     @Transactional(readOnly=true)
     public OrderStatisticsResponse statistics(String view,int offset) {

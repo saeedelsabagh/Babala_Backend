@@ -8,6 +8,8 @@ import java.util.*;
 import java.math.BigDecimal;
 import java.time.*;
 public interface AuthSessionRepository extends JpaRepository<AuthSession,String> {
+    @Modifying @Query("delete from AuthSession s where s.user.id=:userId")
+    int revokeForUser(@Param("userId") Long userId);
     boolean existsByIdAndUserIdAndExpiresAtAfter(String id,Long userId,Instant now);
     @Modifying @Query("delete from AuthSession s where s.expiresAt < :now") int deleteExpired(@Param("now") Instant now);
 }

@@ -11,6 +11,6 @@ public interface MerchantCustomerRepository extends JpaRepository<MerchantCustom
     Optional<MerchantCustomer> findByMerchantIdAndCustomerId(Long merchantId,Long customerId);
     boolean existsByMerchantIdAndCustomerId(Long merchantId,Long customerId);
     long countByMerchantId(Long merchantId);
-    @Query("select mc from MerchantCustomer mc join fetch mc.customer c join fetch c.user where mc.merchant.id=:merchant and (c.fullName like concat(:q,'%') escape '!' or c.user.phone like concat(:q,'%') escape '!')")
+    @Query("select mc from MerchantCustomer mc join fetch mc.customer c left join fetch c.user u where mc.merchant.id=:merchant and (c.fullName like concat(:q,'%') escape '!' or coalesce(u.phone,c.guestPhone) like concat(:q,'%') escape '!')")
     Page<MerchantCustomer> search(@Param("merchant") Long merchantId,@Param("q") String query,Pageable page);
 }

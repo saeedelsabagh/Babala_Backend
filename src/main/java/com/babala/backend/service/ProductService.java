@@ -24,6 +24,14 @@ public class ProductService {
     public PageResponse<ProductResponse> list(Long merchantId,String query,int page,int size) {
         merchants.active(merchantId);
         boolean owner=current.principal().isMerchant()&&merchantId.equals(current.principal().merchantId());
+        return visibleList(merchantId,query,page,size,owner);
+    }
+    @Transactional(readOnly=true)
+    public PageResponse<ProductResponse> publicList(Long merchantId,String query,int page,int size) {
+        merchants.active(merchantId);
+        return visibleList(merchantId,query,page,size,false);
+    }
+    private PageResponse<ProductResponse> visibleList(Long merchantId,String query,int page,int size,boolean owner) {
         var visibility=settings.get(merchantId);
         var result=products.search(merchantId,Paging.prefix(query),Paging.of(page,size));
         var quantities=new HashMap<Long,MerchantStock>();
@@ -33,7 +41,7 @@ public class ProductService {
     }
     public ProductResponse create(com.babala.backend.dto.product.CreateProductRequest request) {
         Merchant merchant=current.merchant();var product=new Product();product.setMerchant(merchant);product.setName(request.name().trim());product.setSku(normalizeSku(request.sku()));
-        product.setUnitName(request.unitName().trim());product.setPrice(request.price());product.setDescription(request.description());
+        product.setUnitName(request.unitName().trim());product.setPrice(request.price());product.setDescription(request.description());product.setLowStockThreshold(request.lowStockThreshold());
         if(request.categoryId()!=null)product.setCategory(categories.owned(request.categoryId(),merchant.getId()));
         products.save(product);
         var stock=new MerchantStock();stock.setMerchant(merchant);stock.setProduct(product);stock.setQuantity(request.initialQuantity()==null?BigDecimal.ZERO:request.initialQuantity());stocks.saveAndFlush(stock);
@@ -43,8 +51,14 @@ public class ProductService {
     public ProductResponse update(Long id,UpdateProductRequest request) {
         Merchant merchant=current.merchant();var product=owned(id,merchant.getId());
         product.setName(request.name().trim());product.setSku(normalizeSku(request.sku()));product.setUnitName(request.unitName().trim());product.setPrice(request.price());
-        product.setCategory(request.categoryId()==null?null:categories.owned(request.categoryId(),merchant.getId()));product.setDescription(request.description());product.setAvailable(request.available());
+        product.setCategory(request.categoryId()==null?null:categories.owned(request.categoryId(),merchant.getId()));product.setDescription(request.description());product.setAvailable(request.available());product.setLowStockThreshold(request.lowStockThreshold());
         return response(product,stocks.findByProductIdAndMerchantId(id,merchant.getId()).orElseThrow(),true,settings.get(merchant.getId()));
+    }
+    @Transactional(readOnly=true)
+    public PageResponse<ProductResponse> lowStock(int page,int size) {
+        Long merchantId=current.merchant().getId();
+        var visibility=settings.get(merchantId);
+        return PageResponse.from(stocks.lowStock(merchantId,Paging.of(page,size)).map(stock -> response(stock.getProduct(),stock,true,visibility)));
     }
     public StockResponse updateStock(Long productId,UpdateStockRequest request) {
         Long merchantId=current.merchant().getId();
@@ -67,7 +81,7 @@ public class ProductService {
     }
     private ProductResponse response(Product product,MerchantStock stock,boolean owner,SettingsResponse visibility) {
         return new ProductResponse(product.getId(),product.getCategory()==null?null:product.getCategory().getId(),product.getName(),product.getSku(),product.getDescription(),product.getUnitName(),owner||visibility.showProductPrices()?product.getPrice():null,
-            owner||visibility.showProductQuantities()?stock==null?BigDecimal.ZERO:stock.getQuantity():null,product.getAvailable(),owner&&stock!=null?stock.getVersion():null);
+            owner||visibility.showProductQuantities()?stock==null?BigDecimal.ZERO:stock.getQuantity():null,product.getAvailable(),owner&&stock!=null?stock.getVersion():null,owner?product.getLowStockThreshold():null);
     }
 
 }

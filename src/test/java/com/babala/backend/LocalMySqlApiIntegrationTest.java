@@ -44,6 +44,20 @@ class LocalMySqlApiIntegrationTest extends SaasApiIntegrationTest {
         long after=body(send(get("/api/merchant/dashboard/statistics"),merchantA,null).andExpect(status().isOk()).andReturn()).path("buckets").get(0).path("count").asLong();
         assertEquals(before+1,after);
     }
+    @Test void simultaneousDispatchCreatesOnlyOneActiveDeliveryRequest() throws Exception {
+        merchantSettings(merchantB,Map.of("offersDelivery",true));
+        var pool=Executors.newFixedThreadPool(2);var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
+        try {
+            long productId=product(merchantA,"Concurrent courier","10").path("id").asLong();
+            long orderId=order(productId,"PICKUP",null).path("order").path("id").asLong();
+            var payload=Map.of("deliveryMerchantId",merchantBId,"destination","Synthetic concurrency address");
+            Callable<Integer> dispatch=()->{ready.countDown();start.await();return send(post("/api/merchant/orders/"+orderId+"/delivery-requests"),merchantA,payload).andReturn().getResponse().getStatus();};
+            var first=pool.submit(dispatch);var second=pool.submit(dispatch);assertTrue(ready.await(10,TimeUnit.SECONDS));start.countDown();
+            var statuses=new ArrayList<>(List.of(first.get(30,TimeUnit.SECONDS),second.get(30,TimeUnit.SECONDS)));Collections.sort(statuses);
+            assertEquals(List.of(201,409),statuses);
+            assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM delivery_requests WHERE order_id=? AND status IN ('PENDING','ACCEPTED')",Integer.class,orderId));
+        } finally {pool.shutdownNow();merchantSettings(merchantB,Map.of("offersDelivery",false));}
+    }
     @Test void simultaneousCustomersCannotOversellStock() throws Exception {
         long id=product(merchantA,"Last item","1").path("id").asLong();
         var payload=Map.of("merchantId",merchantAId,"fulfillmentType","PICKUP","items",List.of(Map.of("productId",id,"quantity",1)));

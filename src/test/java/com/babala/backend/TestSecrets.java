@@ -3,7 +3,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 final class TestSecrets {
     private static final String JWT=random(48);
-    private static final String PASSWORD=random(18);
+    private static final String PASSWORD="A1"+random(18);
     private TestSecrets() {}
     static String jwtSecret() { return JWT; }
     static String password() { return PASSWORD; }
