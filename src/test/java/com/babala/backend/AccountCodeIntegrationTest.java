@@ -30,7 +30,13 @@ class AccountCodeIntegrationTest {
  MvcResult post(String path,Cookie cookie,Object body,int expected)throws Exception{var request=org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).with(csrf()).with(req->{req.setRemoteAddr(remote);return req;}).contentType(MediaType.APPLICATION_JSON);if(cookie!=null)request.cookie(cookie);if(body!=null)request.content(json.writeValueAsString(body));return mvc.perform(request).andExpect(status().is(expected)).andReturn();}
  Cookie login(String email,String password)throws Exception{return post("/api/auth/login",null,Map.of("identifier",email,"password",password),200).getResponse().getCookie("BABALA_TOKEN");}
  void register(String role,String email,String phone)throws Exception{var account=Map.of("email",email,"phone",phone,"fullName","Recovery code test","password",TestSecrets.password(),"address",Map.of("addressName","Home","governorate","Cairo","city","Cairo","street","Test street"));post("/api/auth/register/"+role,null,role.equals("merchant")?Map.of("account",account,"businessName","Code store"):account,201);}
- String code(String email)throws Exception{post("/api/auth/forgot-password-code",null,Map.of("email",email),202);var sent=mailbox.poll(10,TimeUnit.SECONDS);assertNotNull(sent);assertEquals(email,sent.email());return sent.code();}
+ String code(String email)throws Exception{post("/api/auth/forgot-password-code",null,Map.of("email",email),202);var sent=mailbox.poll(10,TimeUnit.SECONDS);assertNotNull(sent);assertEquals(email,sent.email());
+  // The SMTP mock observes delivery before the asynchronous transaction commits.
+  long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+  while(tokens.findAll().stream().noneMatch(token->token.getEmail().equals(email)&&token.getPurpose().equals("RESET_PASSWORD"))){
+   if(System.nanoTime()>deadline)fail("Recovery token transaction did not commit");Thread.sleep(10);
+  }
+  return sent.code();}
  @Test void codesRecoverEveryRoleVerifyOwnershipAndRevokeAllSessions()throws Exception{
   int number=0;for(String role:List.of("customer","merchant","admin")){remote="127.0.0."+(60+(++number));String email=role.equals("admin")?"code-admin@example.test":"code-"+role+"@example.test";if(!role.equals("admin"))register(role,email,"0104444000"+number);
    Cookie first=login(email,TestSecrets.password()),second=login(email,TestSecrets.password());String code=code(email);assertTrue(code.matches("[0-9]{8}"));assertFalse(tokens.findAll().stream().anyMatch(token->token.getTokenHash().equals(code)));
