@@ -29,6 +29,7 @@ public class OrderService {
     private final MerchantSettingService settings;
     private final ProductService products;
     private final NotificationService notifications;
+    private final com.babala.backend.printing.PrintJobs printing;
     public OrderResponse create(com.babala.backend.dto.order.CreateOrderRequest request) {
         Customer customer=current.customer();
         if(request.customerId()!=null&&!request.customerId().equals(customer.getId()))throw new AccessDeniedException("You can only order for yourself");
@@ -74,7 +75,7 @@ public class OrderService {
         saveHistory(order,null,actor==null?"Guest order":null,actor);
         notifications.send(merchant.getUser(),order,"New order",order.getOrderNumber());
         notifications.send(customer.getUser(),order,"Order received",order.getOrderNumber());
-        orders.flush();return order;
+        orders.flush();printing.enqueue(order,merchant,"ORDER",order.getId());return order;
     }
     @Transactional(readOnly=true)
     public PageResponse<OrderSummaryResponse> merchantList(String query,OrderStatus status,OrderListView view,int page,int size) {
@@ -137,6 +138,7 @@ public class OrderService {
     private void transition(Order order,OrderStatus next,String notes) {
         OrderStatus previous=order.getStatus();
         if(next==OrderStatus.CANCELLED) {
+            printing.cancelOrder(order.getId());
             restoreStock(order);
             shipments.findByOrderId(order.getId()).ifPresent(s->s.setDeliveryStatus(DeliveryStatus.CANCELLED));
             deliveryRequests.lockActive(order.getId(),List.of(DeliveryRequestStatus.PENDING,DeliveryRequestStatus.ACCEPTED)).forEach(request->request.setStatus(DeliveryRequestStatus.CANCELLED));

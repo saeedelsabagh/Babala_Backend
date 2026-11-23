@@ -8,6 +8,7 @@ import java.util.*;
 import java.math.BigDecimal;
 import java.time.*;
 public interface MerchantRepository extends JpaRepository<Merchant,Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select m from Merchant m where m.id=:id") Optional<Merchant> lockForPrinting(@Param("id") Long id);
     @Query("select m from Merchant m where m.active=true and m.deletedAt is null and m.user.active=true and m.user.deletedAt is null and (m.businessName like concat(:q,'%') escape '!' or m.merchantCode like concat(:q,'%') escape '!')")
     Page<Merchant> publicSearch(@Param("q") String query,Pageable page);
     @EntityGraph(attributePaths="user") @Query("select m from Merchant m where (:delivery is null or m.offersDelivery=:delivery) and (m.businessName like concat(:q,'%') escape '!' or m.merchantCode like concat(:q,'%') escape '!' or m.user.email like concat(:q,'%') escape '!' or m.phone like concat(:q,'%') escape '!')")

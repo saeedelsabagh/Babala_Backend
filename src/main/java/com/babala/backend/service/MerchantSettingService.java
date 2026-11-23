@@ -15,6 +15,7 @@ import org.springframework.cache.annotation.*;
 public class MerchantSettingService {
     private final MerchantSettingRepository settings;
     private final MerchantRepository merchants;
+    private final org.springframework.context.ApplicationEventPublisher printEvents;
     @Cacheable(cacheNames="merchantSettings",key="#merchantId") @Transactional(readOnly=true)
     public SettingsResponse get(Long merchantId) {
         merchants.findById(merchantId).filter(m -> Boolean.TRUE.equals(m.getActive())&&m.getDeletedAt()==null)
@@ -24,6 +25,7 @@ public class MerchantSettingService {
     @CacheEvict(cacheNames="merchantSettings",key="#merchantId")
     public SettingsResponse update(Long merchantId,UpdateSettingsRequest request) {
         var setting=settings.findByMerchantId(merchantId).orElseThrow(() -> new ResourceNotFoundException("Settings not found"));
+        if(request.autoPrintOrders()!=null){setting.setAutoPrintOrders(request.autoPrintOrders());printEvents.publishEvent(new com.babala.backend.printing.PrintContracts.Wake(merchantId));}
         if(request.shippingFee()!=null)setting.setShippingFee(request.shippingFee());
         if(request.requiresLogin()!=null)setting.setRequiresLogin(request.requiresLogin());
         setting.setAcceptsOrders(request.acceptsOrders());setting.setAllowsShipping(request.allowsShipping());setting.setAllowsPickup(request.allowsPickup());
@@ -31,6 +33,6 @@ public class MerchantSettingService {
         return response(setting);
     }
     private SettingsResponse response(MerchantSetting setting) {
-        return new SettingsResponse(setting.getAcceptsOrders(),setting.getAllowsShipping(),setting.getAllowsPickup(),setting.getShowProductPrices(),setting.getShowProductQuantities(),setting.getEstimatedPreparationMinutes(),Boolean.TRUE.equals(setting.getRequiresLogin()),setting.getShippingFee());
+        return new SettingsResponse(setting.getAcceptsOrders(),setting.getAllowsShipping(),setting.getAllowsPickup(),setting.getShowProductPrices(),setting.getShowProductQuantities(),setting.getEstimatedPreparationMinutes(),Boolean.TRUE.equals(setting.getRequiresLogin()),setting.getShippingFee(),Boolean.TRUE.equals(setting.getAutoPrintOrders()));
     }
 }

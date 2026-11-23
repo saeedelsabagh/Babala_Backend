@@ -24,6 +24,7 @@ jobs:
           --health-retries=12
     env:
       BABALA_TEST_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/babala_api?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      BABALA_TEST_PRINT_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/babala_print?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
       BABALA_TEST_ADMIN_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/babala_admin?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
       BABALA_TEST_CODE_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/babala_codes?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
       BABALA_TEST_MYSQL_USER: root

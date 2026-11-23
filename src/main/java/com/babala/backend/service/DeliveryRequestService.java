@@ -18,6 +18,7 @@ public class DeliveryRequestService {
     private final CurrentUserService current;
     private final OrderService orderService;
     private final NotificationService notifications;
+    private final com.babala.backend.printing.PrintJobs printing;
 
     @Transactional(readOnly=true)
     public PageResponse<MerchantResponse> offices(String query,int page,int size) {
@@ -35,6 +36,7 @@ public class DeliveryRequestService {
         if(!requests.lockActive(orderId,ACTIVE).isEmpty())throw new ConflictException("An active delivery request already exists for this order");
         var request=new DeliveryRequest();request.setOrder(order);request.setDeliveryMerchant(office);request.setDestination(input.destination().trim());
         request.setNotes(input.notes()==null?null:input.notes().trim());requests.saveAndFlush(request);
+        printing.enqueue(order,office,"DELIVERY",request.getId());
         notifications.send(office.getUser(),order,"Delivery requested",order.getOrderNumber());
         return response(request);
     }
@@ -71,6 +73,7 @@ public class DeliveryRequestService {
             ||recipient&&before==DeliveryRequestStatus.ACCEPTED&&next==DeliveryRequestStatus.COMPLETED;
         if(!allowed||order.getStatus()==OrderStatus.CANCELLED)throw new BusinessRuleException("Invalid delivery status transition");
         request.setStatus(next);
+        if(next==DeliveryRequestStatus.CANCELLED||next==DeliveryRequestStatus.REJECTED)printing.cancelDelivery(request.getDeliveryMerchant().getId(),id);
         if(next==DeliveryRequestStatus.COMPLETED)orderService.finishByCourier(order);
         notifications.send(sender?request.getDeliveryMerchant().getUser():order.getMerchant().getUser(),order,"Delivery updated",order.getOrderNumber());
         requests.flush();return response(request);
@@ -86,9 +89,10 @@ public class DeliveryRequestService {
         if(input.deliveryMerchantId().equals(office.getId())||input.deliveryMerchantId().equals(order.getMerchant().getId())||transfers.participated(id,input.deliveryMerchantId()))throw new BusinessRuleException("Choose a delivery office outside the previous delivery route");
         var target=merchants.findById(input.deliveryMerchantId()).filter(m->Boolean.TRUE.equals(m.getOffersDelivery())&&Boolean.TRUE.equals(m.getActive())&&m.getDeletedAt()==null&&Boolean.TRUE.equals(m.getUser().getActive())&&m.getUser().getDeletedAt()==null).orElseThrow(()->new ResourceNotFoundException("Delivery office not available"));
         var transfer=new DeliveryRequestTransfer();transfer.setDeliveryRequest(request);transfer.setFromMerchant(office);transfer.setToMerchant(target);transfers.save(transfer);
+        printing.cancelDelivery(office.getId(),id);
         request.setForwardedByMerchant(office);request.setDeliveryMerchant(target);request.setStatus(DeliveryRequestStatus.PENDING);request.setDestination(input.destination().trim());
         if(input.notes()!=null)request.setNotes(input.notes().trim());
-        requests.flush();notifications.send(target.getUser(),order,"Delivery requested",order.getOrderNumber());notifications.send(order.getMerchant().getUser(),order,"Delivery updated",order.getOrderNumber());
+        requests.flush();printing.enqueue(order,target,"DELIVERY",id);notifications.send(target.getUser(),order,"Delivery requested",order.getOrderNumber());notifications.send(order.getMerchant().getUser(),order,"Delivery updated",order.getOrderNumber());
         return response(request);
     }
     private DeliveryRequestResponse response(DeliveryRequest request) {

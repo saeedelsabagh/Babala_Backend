@@ -8,5 +8,6 @@ import java.util.*;
 import java.math.BigDecimal;
 import java.time.*;
 public interface MerchantSettingRepository extends JpaRepository<MerchantSetting,Long> {
+    @Lock(LockModeType.PESSIMISTIC_READ) @Query("select s from MerchantSetting s where s.merchant.id=:merchant") Optional<MerchantSetting> lockForPrinting(@Param("merchant") Long merchant);
     Optional<MerchantSetting> findByMerchantId(Long merchantId);
 }
