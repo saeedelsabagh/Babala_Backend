@@ -80,6 +80,18 @@ class SaasApiIntegrationTest {
         if(address!=null)payload.put("shippingAddress",address);
         return body(send(post("/api/customer/orders"),customer,payload).andExpect(status().isCreated()).andReturn());
     }
+    @Test void confirmedReceiptsAreExcludedFromUnprintedInboxAndRemainPrivate() throws Exception {
+        var created=order(product(merchantA,"Receipt", "10").path("id").asLong(),"PICKUP",null).path("order");
+        long id=created.path("id").asLong();String number=created.path("orderNumber").asText();
+        var receipt=Map.of("kind","ORDER","sourceId",id);
+        send(get("/api/merchant/orders/inbox").param("query",number).param("unprinted","true"),merchantA,null).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        send(post("/api/merchant/orders/printed"),merchantB,receipt).andExpect(status().isNotFound());
+        send(post("/api/merchant/orders/printed"),customer,receipt).andExpect(status().isForbidden());
+        send(post("/api/merchant/orders/printed"),merchantA,receipt).andExpect(status().isNoContent());
+        send(post("/api/merchant/orders/printed"),merchantA,receipt).andExpect(status().isNoContent());
+        send(get("/api/merchant/orders/inbox").param("query",number).param("unprinted","true"),merchantA,null).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        send(get("/api/merchant/orders/inbox").param("query",number),merchantA,null).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+    }
     @Test void sharedMobileAllowsDifferentAccountsButRequiresEmailLogin() throws Exception {
         String suffix=UUID.randomUUID().toString();String phone="01019999991";
         String first="shared-customer-"+suffix+"@example.test",second="shared-merchant-"+suffix+"@example.test";

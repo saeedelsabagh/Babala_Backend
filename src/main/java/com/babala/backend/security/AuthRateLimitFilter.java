@@ -17,7 +17,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException,IOException {
         String path=request.getServletPath();
         boolean guest="POST".equals(request.getMethod())&&path.matches("/api/public/stores/[^/]+/orders");
-        if(guest||"POST".equals(request.getMethod())&&(path.equals("/api/auth/login")||path.equals("/api/merchant/print-device")||path.startsWith("/api/auth/register/")||java.util.Set.of("/api/auth/forgot-password-code","/api/auth/reset-password-code").contains(path))||"PUT".equals(request.getMethod())&&path.equals("/api/admin/profile")) {
+        if(guest||"POST".equals(request.getMethod())&&(path.equals("/api/auth/login")||path.startsWith("/api/auth/register/")||java.util.Set.of("/api/auth/forgot-password-code","/api/auth/reset-password-code").contains(path))||"PUT".equals(request.getMethod())&&path.equals("/api/admin/profile")) {
             int count=attempts.get((guest?"guest:":"auth:")+request.getRemoteAddr(),key -> new AtomicInteger()).incrementAndGet();
             if(count>(guest?5:30)) {
                 response.setHeader("Retry-After","60");

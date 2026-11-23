@@ -12,8 +12,12 @@ import org.springframework.http.HttpStatus;
 public class OrderController {
     private final OrderService orders;
     private final MerchantInboxService inbox;
+    private final ReceiptPrintService receipts;
     @GetMapping("/merchant/orders/inbox") @PreAuthorize("hasRole('MERCHANT')")
-    public PageResponse<MerchantInboxService.Entry> inbox(@RequestParam(defaultValue="") String query,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) { return inbox.list(query,page,size); }
+    public PageResponse<MerchantInboxService.Entry> inbox(@RequestParam(defaultValue="") String query,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size,@RequestParam(defaultValue="false") boolean unprinted) { return inbox.list(query,page,size,unprinted); }
+    public record PrintedReceipt(@jakarta.validation.constraints.Pattern(regexp="ORDER|DELIVERY") @jakarta.validation.constraints.NotNull String kind,@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long sourceId) {}
+    @PostMapping("/merchant/orders/printed") @PreAuthorize("hasRole('MERCHANT')") @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void printed(@Valid @RequestBody PrintedReceipt receipt){receipts.confirm(receipt.kind(),receipt.sourceId());}
     @GetMapping("/merchant/orders/new-count") @PreAuthorize("hasRole('MERCHANT')")
     public java.util.Map<String,Long> newCount() { return java.util.Map.of("count",orders.newCount()); }
     @PostMapping("/customer/orders") @PreAuthorize("hasRole('CUSTOMER')") @ResponseStatus(HttpStatus.CREATED)
