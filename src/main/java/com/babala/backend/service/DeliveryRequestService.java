@@ -12,6 +12,7 @@ import java.util.*;
 public class DeliveryRequestService {
     private static final List<DeliveryRequestStatus> ACTIVE=List.of(DeliveryRequestStatus.PENDING,DeliveryRequestStatus.ACCEPTED);
     private final DeliveryRequestRepository requests;
+    private final DeliveryRequestTransferRepository transfers;
     private final OrderRepository orders;
     private final MerchantRepository merchants;
     private final CurrentUserService current;
@@ -74,11 +75,27 @@ public class DeliveryRequestService {
         notifications.send(sender?request.getDeliveryMerchant().getUser():order.getMerchant().getUser(),order,"Delivery updated",order.getOrderNumber());
         requests.flush();return response(request);
     }
+    public DeliveryRequestResponse forward(Long id,ForwardDeliveryRequest input) {
+        var office=current.merchant();
+        var existing=requests.findById(id).filter(r->r.getDeliveryMerchant().getId().equals(office.getId())).orElseThrow(()->new ResourceNotFoundException("Delivery request not found"));
+        var order=orders.lockForDelivery(existing.getOrder().getId()).orElseThrow(()->new ResourceNotFoundException("Order not found"));
+        var request=requests.lockRequest(id).orElseThrow(()->new ResourceNotFoundException("Delivery request not found"));
+        if(!request.getDeliveryMerchant().getId().equals(office.getId()))throw new ResourceNotFoundException("Delivery request not found");
+        if(!Objects.equals(request.getVersion(),input.version()))throw new ConflictException("Delivery request changed; reload it before editing");
+        if(!ACTIVE.contains(request.getStatus())||List.of(OrderStatus.CANCELLED,OrderStatus.DELIVERED,OrderStatus.COMPLETED).contains(order.getStatus()))throw new BusinessRuleException("Finished orders cannot request delivery");
+        if(input.deliveryMerchantId().equals(office.getId())||input.deliveryMerchantId().equals(order.getMerchant().getId())||transfers.participated(id,input.deliveryMerchantId()))throw new BusinessRuleException("Choose a delivery office outside the previous delivery route");
+        var target=merchants.findById(input.deliveryMerchantId()).filter(m->Boolean.TRUE.equals(m.getOffersDelivery())&&Boolean.TRUE.equals(m.getActive())&&m.getDeletedAt()==null&&Boolean.TRUE.equals(m.getUser().getActive())&&m.getUser().getDeletedAt()==null).orElseThrow(()->new ResourceNotFoundException("Delivery office not available"));
+        var transfer=new DeliveryRequestTransfer();transfer.setDeliveryRequest(request);transfer.setFromMerchant(office);transfer.setToMerchant(target);transfers.save(transfer);
+        request.setForwardedByMerchant(office);request.setDeliveryMerchant(target);request.setStatus(DeliveryRequestStatus.PENDING);request.setDestination(input.destination().trim());
+        if(input.notes()!=null)request.setNotes(input.notes().trim());
+        requests.flush();notifications.send(target.getUser(),order,"Delivery requested",order.getOrderNumber());notifications.send(order.getMerchant().getUser(),order,"Delivery updated",order.getOrderNumber());
+        return response(request);
+    }
     private DeliveryRequestResponse response(DeliveryRequest request) {
         var order=request.getOrder();var sender=order.getMerchant();var office=request.getDeliveryMerchant();
         String pickup=String.join("، ",java.util.stream.Stream.of(sender.getGovernorate(),sender.getCity(),sender.getStreet(),sender.getFloorNumber(),sender.getApartmentNumber()).filter(v->v!=null&&!v.isBlank()).toList());
         return new DeliveryRequestResponse(request.getId(),order.getId(),order.getOrderNumber(),sender.getId(),sender.getBusinessName(),sender.getPhone(),pickup,
             office.getId(),office.getBusinessName(),office.getPhone(),order.getCustomer().getFullName(),order.getCustomer().getPhone(),
-            request.getDestination(),request.getNotes(),request.getStatus(),request.getVersion(),request.getCreatedAt());
+            request.getDestination(),request.getNotes(),request.getStatus(),request.getVersion(),request.getCreatedAt(),order.getTotalAmount(),request.getForwardedByMerchant()==null?null:request.getForwardedByMerchant().getBusinessName());
     }
 }

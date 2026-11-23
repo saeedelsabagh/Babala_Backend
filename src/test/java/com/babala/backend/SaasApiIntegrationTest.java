@@ -142,6 +142,61 @@ class SaasApiIntegrationTest {
         input.put("shippingAddress","Unexpected address");send(post("/api/customer/orders"),customer,input).andExpect(status().isBadRequest());input.remove("shippingAddress");
         input.put("fulfillmentType","PICKUP");send(post("/api/customer/orders"),customer,input).andExpect(status().isBadRequest());
     }
+    @Test void shippingFeesAreSnapshottedEditableBeforeDispatchAndIncludedInCollection() throws Exception {
+        var policy=new HashMap<String,Object>(Map.of("acceptsOrders",true,"allowsShipping",true,"allowsPickup",true,"showProductPrices",true,"showProductQuantities",true,"shippingFee","10.00"));
+        merchantSettings(merchantB,Map.of("offersDelivery",true));
+        try {
+            send(put("/api/merchant/settings"),merchantA,policy).andExpect(status().isOk());
+            long productId=product(merchantA,"Shipping invoice","30").path("id").asLong();
+            var shipping=order(productId,"SHIPPING","Invoice test address");long id=shipping.path("order").path("id").asLong();
+            assertEquals(0,new BigDecimal(shipping.path("order").path("totalAmount").asText()).compareTo(new BigDecimal("35.00")));
+            assertEquals(0,new BigDecimal(shipping.path("shippingFee").asText()).compareTo(new BigDecimal("10.00")));
+            for(String type:List.of("PICKUP","DINE_IN")){
+                var pickup=order(productId,type,null);assertEquals(0,new BigDecimal(pickup.path("shippingFee").asText()).signum());
+                assertEquals(0,new BigDecimal(pickup.path("order").path("totalAmount").asText()).compareTo(new BigDecimal("25.00")));
+            }
+            policy.put("shippingFee","20.00");send(put("/api/merchant/settings"),merchantA,policy).andExpect(status().isOk());
+            send(get("/api/orders/"+id),merchantA,null).andExpect(status().isOk()).andExpect(jsonPath("$.shippingFee").value(10.0));
+            var update=Map.of("shippingFee","7.50","version",shipping.path("order").path("version").asLong());
+            send(patch("/api/merchant/orders/"+id+"/shipping-fee"),merchantB,update).andExpect(status().isNotFound());
+            send(patch("/api/merchant/orders/"+id+"/shipping-fee"),customer,update).andExpect(status().isForbidden());
+            var changed=body(send(patch("/api/merchant/orders/"+id+"/shipping-fee"),merchantA,update).andExpect(status().isOk()).andReturn());
+            assertEquals(0,new BigDecimal(changed.path("order").path("totalAmount").asText()).compareTo(new BigDecimal("32.50")));
+            send(patch("/api/merchant/orders/"+id+"/shipping-fee"),merchantA,update).andExpect(status().isConflict());
+            send(patch("/api/merchant/orders/"+id+"/shipping-fee"),merchantA,Map.of("shippingFee","-1","version",changed.path("order").path("version").asLong())).andExpect(status().isBadRequest());
+            var delivery=body(send(post("/api/merchant/orders/"+id+"/delivery-requests"),merchantA,Map.of("deliveryMerchantId",merchantBId,"destination","Invoice destination")).andExpect(status().isCreated()).andReturn());
+            assertEquals(0,new BigDecimal(delivery.path("collectionAmount").asText()).compareTo(new BigDecimal("32.50")));
+            send(get("/api/merchant/orders/inbox?query="+shipping.path("order").path("orderNumber").asText()),merchantB,null).andExpect(status().isOk()).andExpect(jsonPath("$.content[0].delivery.collectionAmount").value(32.5));
+            send(patch("/api/merchant/orders/"+id+"/shipping-fee"),merchantA,Map.of("shippingFee","3","version",changed.path("order").path("version").asLong())).andExpect(status().isBadRequest());
+        } finally {
+            policy.put("shippingFee",0);send(put("/api/merchant/settings"),merchantA,policy).andExpect(status().isOk());
+            merchantSettings(merchantB,Map.of("offersDelivery",false));
+        }
+    }
+    @Test void deliveryOfficeCanForwardWithoutDuplicatingOrdersOrChangingCollection() throws Exception {
+        merchantSettings(merchantB,Map.of("offersDelivery",true));merchantSettings(merchantC,Map.of("offersDelivery",true));
+        try {
+            long officeC=body(send(get("/api/auth/me"),merchantC,null).andExpect(status().isOk()).andReturn()).path("merchantId").asLong();
+            long productId=product(merchantA,"Forwarded parcel","10").path("id").asLong();
+            var detail=order(productId,"SHIPPING","Original address");long orderId=detail.path("order").path("id").asLong();
+            String number=detail.path("order").path("orderNumber").asText();
+            var request=body(send(post("/api/merchant/orders/"+orderId+"/delivery-requests"),merchantA,Map.of("deliveryMerchantId",merchantBId,"destination","Original address")).andExpect(status().isCreated()).andReturn());
+            long id=request.path("id").asLong();var forward=new HashMap<String,Object>(Map.of("deliveryMerchantId",officeC,"destination","Forward destination","version",request.path("version").asLong()));
+            send(post("/api/merchant/delivery-requests/"+id+"/forward"),customer,forward).andExpect(status().isForbidden());
+            send(post("/api/merchant/delivery-requests/"+id+"/forward"),merchantA,forward).andExpect(status().isNotFound());
+            forward.put("deliveryMerchantId",merchantBId);send(post("/api/merchant/delivery-requests/"+id+"/forward"),merchantB,forward).andExpect(status().isBadRequest());
+            forward.put("deliveryMerchantId",officeC);var transferred=body(send(post("/api/merchant/delivery-requests/"+id+"/forward"),merchantB,forward).andExpect(status().isOk()).andReturn());
+            assertEquals(id,transferred.path("id").asLong());assertEquals(request.path("collectionAmount"),transferred.path("collectionAmount"));assertEquals(request.path("pickupAddress"),transferred.path("pickupAddress"));assertEquals("Company B",transferred.path("forwardedByName").asText());
+            send(get("/api/merchant/orders/inbox?query="+number),merchantB,null).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+            send(get("/api/merchant/orders/inbox?query="+number),merchantC,null).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+            send(post("/api/merchant/delivery-requests/"+id+"/forward"),merchantB,forward).andExpect(status().isNotFound());
+            forward.put("deliveryMerchantId",merchantBId);forward.put("version",transferred.path("version").asLong());send(post("/api/merchant/delivery-requests/"+id+"/forward"),merchantC,forward).andExpect(status().isBadRequest());
+            var accepted=body(send(patch("/api/merchant/delivery-requests/"+id+"/status"),merchantC,Map.of("status","ACCEPTED","version",transferred.path("version").asLong())).andExpect(status().isOk()).andReturn());
+            send(patch("/api/merchant/delivery-requests/"+id+"/status"),merchantC,Map.of("status","COMPLETED","version",accepted.path("version").asLong())).andExpect(status().isOk());
+            send(get("/api/orders/"+orderId),merchantA,null).andExpect(status().isOk()).andExpect(jsonPath("$.order.status").value("DELIVERED"));
+            assertEquals(0,stocks.findByProductIdAndMerchantId(productId,merchantAId).orElseThrow().getQuantity().compareTo(new BigDecimal("8")));
+        } finally {merchantSettings(merchantB,Map.of("offersDelivery",false));merchantSettings(merchantC,Map.of("offersDelivery",false));}
+    }
     @Test void registrationAndSecurity() throws Exception {
         assertNotEquals(TestSecrets.password(),users.findByEmail("customer@example.test").orElseThrow().getPassword());
         assertTrue(users.findByEmail("customer@example.test").orElseThrow().getPassword().startsWith("$2"));
@@ -302,7 +357,7 @@ class SaasApiIntegrationTest {
             send(get("/api/merchant/orders/inbox").param("query",orderNumber),merchantC,null).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
             send(get("/api/merchant/orders/inbox"),customer,null).andExpect(status().isForbidden());
             send(post("/api/merchant/orders/"+orderId+"/delivery-requests"),merchantA,payload).andExpect(status().isConflict());
-            send(get("/api/merchant/delivery-requests"),merchantC,null).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+            send(get("/api/merchant/delivery-requests"),merchantC,null).andExpect(status().isOk()).andExpect(jsonPath("$.content[?(@.orderId == "+orderId+")]").isEmpty());
             send(get("/api/orders/"+orderId),merchantB,null).andExpect(status().isNotFound());
             send(get("/api/merchant/orders/"+orderId+"/delivery-requests"),merchantB,null).andExpect(status().isNotFound());
             send(patch("/api/merchant/delivery-requests/"+requestId+"/status"),merchantC,Map.of("status","ACCEPTED","version",0)).andExpect(status().isNotFound());

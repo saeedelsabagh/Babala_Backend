@@ -28,6 +28,8 @@ public class OrderController {
     public PageResponse<OrderHistoryResponse> history(@PathVariable Long id,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) { return orders.history(id,page,size); }
     @PatchMapping("/merchant/orders/{id}/status") @PreAuthorize("hasRole('MERCHANT')")
     public OrderResponse status(@PathVariable Long id,@Valid @RequestBody UpdateOrderStatusRequest request) { return orders.changeStatus(id,request); }
+    @PatchMapping("/merchant/orders/{id}/shipping-fee") @PreAuthorize("hasRole('MERCHANT')")
+    public OrderResponse shippingFee(@PathVariable Long id,@Valid @RequestBody UpdateShippingFeeRequest request) { return orders.changeShippingFee(id,request); }
     @PostMapping("/customer/orders/{id}/cancel") @PreAuthorize("hasRole('CUSTOMER')")
     public OrderResponse cancel(@PathVariable Long id,@Valid @RequestBody CancelRequest request) { return orders.cancel(id,request.version()); }
     public record CancelRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.PositiveOrZero Long version) {}

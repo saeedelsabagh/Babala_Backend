@@ -20,6 +20,7 @@ public class MerchantSetting {
     @Column(nullable=false) private Boolean showProductPrices=true;
     @Column(nullable=false) private Boolean showProductQuantities=true;
     @Column(nullable=false) private Boolean requiresLogin=false;
+    @Column(nullable=false,precision=12,scale=2) private java.math.BigDecimal shippingFee=java.math.BigDecimal.ZERO;
     private Integer estimatedPreparationMinutes;
     @CreationTimestamp @Column(nullable=false,updatable=false) private LocalDateTime createdAt;
     @UpdateTimestamp @Column(nullable=false) private LocalDateTime updatedAt;

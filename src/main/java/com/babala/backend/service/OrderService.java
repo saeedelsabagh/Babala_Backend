@@ -45,9 +45,10 @@ public class OrderService {
         var existing=merchantCustomers.findByMerchantIdAndCustomerId(merchant.getId(),customer.getId());
         if(existing.isPresent()&&Boolean.TRUE.equals(existing.get().getBlocked()))throw new AccessDeniedException("Ordering is disabled for this customer at this merchant");
         Order order=new Order();order.setMerchant(merchant);order.setCustomer(customer);order.setOrderNumber("ORD-"+UUID.randomUUID().toString().replace("-", "").substring(0,24).toUpperCase(Locale.ROOT));
+        order.setShippingFee(request.fulfillmentType()==FulfillmentType.SHIPPING?policy.shippingFee():BigDecimal.ZERO);
         order.setStatus(OrderStatus.NEW);order.setFulfillmentType(request.fulfillmentType());order.setCustomerNotes(request.customerNotes());order.setTableNumber(request.tableNumber()==null||request.tableNumber().isBlank()?null:request.tableNumber().trim());
         if(request.fulfillmentType()==FulfillmentType.SHIPPING)order.setShippingAddress(resolveAddress(customer,request));
-        order.setSubtotal(BigDecimal.ZERO);order.setDiscount(BigDecimal.ZERO);order.setTotalAmount(BigDecimal.ZERO);orders.save(order);
+        order.setSubtotal(BigDecimal.ZERO);order.setDiscount(BigDecimal.ZERO);order.setTotalAmount(order.getShippingFee());orders.save(order);
         if(order.getShippingAddress()!=null)saveShippingSnapshot(order);
         // Merge duplicate product lines and lock stock in product-ID order to avoid deadlocks.
         var quantities=new TreeMap<Long,BigDecimal>();
@@ -66,7 +67,7 @@ public class OrderService {
             saveMovement(stock,order,line,entry.getValue().negate(),MovementType.SALE,actor);
             subtotal=subtotal.add(lineTotal);
         }
-        checkAmount(subtotal);order.setSubtotal(subtotal);order.setTotalAmount(subtotal);
+        checkAmount(subtotal);order.setSubtotal(subtotal);var total=subtotal.add(order.getShippingFee());checkAmount(total);order.setTotalAmount(total);
         var link=existing.orElseGet(MerchantCustomer::new);
         if(link.getId()==null){link.setMerchant(merchant);link.setCustomer(customer);link.setFirstOrderAt(LocalDateTime.now());}
         link.setLastOrderAt(LocalDateTime.now());merchantCustomers.save(link);
@@ -117,6 +118,15 @@ public class OrderService {
         if(order.getStatus()==request.status())return detail(order);
         if(!allowed(order,request.status()))throw new BusinessRuleException("Invalid status transition");
         transition(order,request.status(),request.notes());return detail(order);
+    }
+    public OrderResponse changeShippingFee(Long id,UpdateShippingFeeRequest request) {
+        var order=orders.lockForMerchant(id,current.merchant().getId()).orElseThrow(()->new ResourceNotFoundException("Order not found"));
+        checkVersion(order,request.version());
+        if(order.getFulfillmentType()!=FulfillmentType.SHIPPING||!List.of(OrderStatus.NEW,OrderStatus.CONFIRMED,OrderStatus.PREPARING).contains(order.getStatus()))throw new BusinessRuleException("Shipping fee can only change before dispatch");
+        if(!deliveryRequests.lockActive(id,List.of(DeliveryRequestStatus.PENDING,DeliveryRequestStatus.ACCEPTED)).isEmpty())throw new BusinessRuleException("Cancel the active delivery request before editing shipping fee");
+        var total=order.getSubtotal().subtract(order.getDiscount()).add(request.shippingFee());checkAmount(total);
+        var previousFee=order.getShippingFee();order.setShippingFee(request.shippingFee());order.setTotalAmount(total);
+        saveHistory(order,order.getStatus(),"Shipping fee updated from "+previousFee+" to "+request.shippingFee());orders.flush();return detail(order);
     }
     public OrderResponse cancel(Long id,Long version) {
         Order order=orders.lockForCustomer(id,current.customer().getId()).orElseThrow(() -> new ResourceNotFoundException("Order not found"));
@@ -217,7 +227,7 @@ public class OrderService {
             if(fallback.isEmpty())fallback=addresses.findByCustomerId(order.getCustomer().getId(),org.springframework.data.domain.PageRequest.of(0,1,org.springframework.data.domain.Sort.by("id"))).stream().findFirst();
             deliveryAddress=fallback.map(a->java.util.stream.Stream.of(a.getGovernorate(),a.getCity(),a.getStreet(),a.getFloorNumber()==null?null:"الدور "+a.getFloorNumber(),a.getApartmentNumber()==null?null:"الشقة "+a.getApartmentNumber(),a.getAdditionalDetails()).filter(v->v!=null&&!v.isBlank()).collect(java.util.stream.Collectors.joining("، "))).orElse(null);
         }
-        return new OrderResponse(summary(order),address,order.getCustomerNotes(),visible?order.getSubtotal():null,visible?order.getDiscount():null,lines,deliveryAddress);
+        return new OrderResponse(summary(order),address,order.getCustomerNotes(),visible?order.getSubtotal():null,visible?order.getDiscount():null,lines,deliveryAddress,visible?order.getShippingFee():null);
     }
 
 }

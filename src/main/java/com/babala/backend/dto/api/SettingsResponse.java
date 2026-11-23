@@ -6,5 +6,5 @@ import java.time.*;
 import java.util.List;
 import com.babala.backend.entity.*;
 public record SettingsResponse(
-    boolean acceptsOrders, boolean allowsShipping, boolean allowsPickup, boolean showProductPrices, boolean showProductQuantities, Integer estimatedPreparationMinutes, boolean requiresLogin
+    boolean acceptsOrders, boolean allowsShipping, boolean allowsPickup, boolean showProductPrices, boolean showProductQuantities, Integer estimatedPreparationMinutes, boolean requiresLogin, BigDecimal shippingFee
 ) {}
