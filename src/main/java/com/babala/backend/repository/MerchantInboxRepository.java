@@ -9,7 +9,7 @@ public interface MerchantInboxRepository extends JpaRepository<Order,Long> {
     String ROWS="""
         select o.id entryId, 'ORDER' kind, o.created_at createdAt from orders o
         join customers c on c.id=o.customer_id
-        where o.merchant_id=:merchant and (o.status in ('NEW','CONFIRMED','PREPARING') or (:office=true and o.status='READY_FOR_PICKUP'))
+        where o.merchant_id=:merchant and (o.status in ('NEW','CONFIRMED','PREPARING') or ((:office=true or o.fulfillment_type='DINE_IN') and o.status='READY_FOR_PICKUP'))
         and (c.full_name like concat(:q,'%') escape '!' or o.order_number like concat(:q,'%') escape '!')
         union all
         select r.id entryId, 'DELIVERY' kind, r.created_at createdAt from delivery_requests r

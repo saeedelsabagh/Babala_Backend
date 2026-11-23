@@ -26,6 +26,7 @@ public class DeliveryRequestService {
         Long sender=current.merchant().getId();
         var order=orders.lockForMerchant(orderId,sender).orElseThrow(()->new ResourceNotFoundException("Order not found"));
         if(List.of(OrderStatus.CANCELLED,OrderStatus.DELIVERED,OrderStatus.COMPLETED).contains(order.getStatus()))throw new BusinessRuleException("Finished orders cannot request delivery");
+        if(order.getFulfillmentType()==FulfillmentType.DINE_IN)throw new BusinessRuleException("Dine-in orders cannot request delivery");
         if(sender.equals(input.deliveryMerchantId()))throw new BusinessRuleException("Choose another merchant for delivery");
         var office=merchants.findById(input.deliveryMerchantId()).filter(m->Boolean.TRUE.equals(m.getOffersDelivery())&&Boolean.TRUE.equals(m.getActive())&&m.getDeletedAt()==null&&Boolean.TRUE.equals(m.getUser().getActive())&&m.getUser().getDeletedAt()==null)
             .orElseThrow(()->new ResourceNotFoundException("Delivery office not available"));

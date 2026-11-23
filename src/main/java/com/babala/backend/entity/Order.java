@@ -25,6 +25,7 @@ public class Order {
     @Column(nullable=false,precision=12,scale=2) private BigDecimal totalAmount;
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR) @Enumerated(EnumType.STRING) @Column(nullable=false,length=30) private OrderStatus status;
     @Column(columnDefinition="TEXT") private String customerNotes;
+    @Column(length=40) private String tableNumber;
     @CreationTimestamp @Column(nullable=false,updatable=false) private LocalDateTime createdAt;
     @UpdateTimestamp @Column(nullable=false) private LocalDateTime updatedAt;
 }

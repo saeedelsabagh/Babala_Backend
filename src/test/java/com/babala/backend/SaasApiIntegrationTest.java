@@ -127,6 +127,21 @@ class SaasApiIntegrationTest {
         assertEquals(0,stocks.findByProductIdAndMerchantId(productId,merchantAId).orElseThrow().getQuantity().compareTo(new BigDecimal("6")));
         send(put("/api/merchant/settings"),merchantA,Map.of("acceptsOrders",true,"allowsShipping",true,"allowsPickup",true,"showProductPrices",true,"showProductQuantities",true,"requiresLogin",false)).andExpect(status().isOk());
     }
+    @Test void dineInSupportsOptionalTableAndKitchenWorkflow() throws Exception {
+        long productId=product(merchantA,"Kitchen","20").path("id").asLong();
+        var input=new HashMap<String,Object>(Map.of("merchantId",merchantAId,"fulfillmentType","DINE_IN","tableNumber","T-12","items",List.of(Map.of("productId",productId,"quantity",1))));
+        var created=body(send(post("/api/customer/orders"),customer,input).andExpect(status().isCreated()).andReturn());
+        assertEquals("T-12",created.path("order").path("tableNumber").asText());assertTrue(created.path("shippingAddress").isNull());
+        long id=created.path("order").path("id").asLong();
+        var ready=body(send(patch("/api/merchant/orders/"+id+"/status"),merchantA,Map.of("status","READY_FOR_PICKUP","version",created.path("order").path("version").asLong())).andExpect(status().isOk()).andReturn());
+        send(get("/api/merchant/orders/inbox?query="+created.path("order").path("orderNumber").asText()),merchantA,null).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        send(patch("/api/merchant/orders/"+id+"/status"),merchantA,Map.of("status","COMPLETED","version",ready.path("order").path("version").asLong())).andExpect(status().isOk());
+        input.remove("tableNumber");send(post("/api/customer/orders"),customer,input).andExpect(status().isCreated());
+        String code=body(send(get("/api/auth/me"),merchantA,null).andExpect(status().isOk()).andReturn()).path("merchantCode").asText();
+        input.put("tableNumber","7");send(post("/api/public/stores/"+code+"/orders"),null,Map.of("name","Dine Guest","phone","01012345678","requestId",UUID.randomUUID().toString(),"order",input)).andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("NEW"));
+        input.put("shippingAddress","Unexpected address");send(post("/api/customer/orders"),customer,input).andExpect(status().isBadRequest());input.remove("shippingAddress");
+        input.put("fulfillmentType","PICKUP");send(post("/api/customer/orders"),customer,input).andExpect(status().isBadRequest());
+    }
     @Test void registrationAndSecurity() throws Exception {
         assertNotEquals(TestSecrets.password(),users.findByEmail("customer@example.test").orElseThrow().getPassword());
         assertTrue(users.findByEmail("customer@example.test").orElseThrow().getPassword().startsWith("$2"));

@@ -41,11 +41,11 @@ public class OrderService {
         SettingsResponse policy=settings.get(merchant.getId());
         if(!policy.acceptsOrders())throw new BusinessRuleException("Merchant is not accepting orders");
         if(request.fulfillmentType()==FulfillmentType.SHIPPING&&!policy.allowsShipping())throw new BusinessRuleException("Shipping is not available");
-        if(request.fulfillmentType()==FulfillmentType.PICKUP&&!policy.allowsPickup())throw new BusinessRuleException("Pickup is not available");
+        if(request.fulfillmentType()!=FulfillmentType.SHIPPING&&!policy.allowsPickup())throw new BusinessRuleException("Pickup is not available");
         var existing=merchantCustomers.findByMerchantIdAndCustomerId(merchant.getId(),customer.getId());
         if(existing.isPresent()&&Boolean.TRUE.equals(existing.get().getBlocked()))throw new AccessDeniedException("Ordering is disabled for this customer at this merchant");
         Order order=new Order();order.setMerchant(merchant);order.setCustomer(customer);order.setOrderNumber("ORD-"+UUID.randomUUID().toString().replace("-", "").substring(0,24).toUpperCase(Locale.ROOT));
-        order.setStatus(OrderStatus.NEW);order.setFulfillmentType(request.fulfillmentType());order.setCustomerNotes(request.customerNotes());
+        order.setStatus(OrderStatus.NEW);order.setFulfillmentType(request.fulfillmentType());order.setCustomerNotes(request.customerNotes());order.setTableNumber(request.tableNumber()==null||request.tableNumber().isBlank()?null:request.tableNumber().trim());
         if(request.fulfillmentType()==FulfillmentType.SHIPPING)order.setShippingAddress(resolveAddress(customer,request));
         order.setSubtotal(BigDecimal.ZERO);order.setDiscount(BigDecimal.ZERO);order.setTotalAmount(BigDecimal.ZERO);orders.save(order);
         if(order.getShippingAddress()!=null)saveShippingSnapshot(order);
@@ -205,7 +205,7 @@ public class OrderService {
         return current.principal().isMerchant()||current.principal().isAdmin()||settings.get(order.getMerchant().getId()).showProductPrices();
     }
     private OrderSummaryResponse summary(Order order) {
-        return new OrderSummaryResponse(order.getId(),order.getOrderNumber(),order.getMerchant().getId(),order.getCustomer().getId(),order.getCustomer().getFullName(),order.getCustomer().getPhone(),order.getFulfillmentType(),order.getStatus(),showPrices(order)?order.getTotalAmount():null,order.getVersion(),order.getCreatedAt());
+        return new OrderSummaryResponse(order.getId(),order.getOrderNumber(),order.getMerchant().getId(),order.getCustomer().getId(),order.getCustomer().getFullName(),order.getCustomer().getPhone(),order.getFulfillmentType(),order.getStatus(),showPrices(order)?order.getTotalAmount():null,order.getVersion(),order.getCreatedAt(),order.getTableNumber());
     }
     private OrderResponse detail(Order order) {
         boolean visible=showPrices(order);
