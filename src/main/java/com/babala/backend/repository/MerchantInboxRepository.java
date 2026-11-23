@@ -23,6 +23,6 @@ public interface MerchantInboxRepository extends JpaRepository<Order,Long> {
     @Query(value="select entryId,kind from ("+ROWS+") inbox order by createdAt desc,entryId desc,kind",countQuery="select count(*) from ("+ROWS+") inbox",nativeQuery=true)
     Page<Entry> inbox(@Param("merchant") Long merchant,@Param("office") boolean office,@Param("q") String query,Pageable page);
     String UNPRINTED="select entryId,kind,createdAt from ("+ROWS+") inbox where not exists (select 1 from receipt_prints p where p.merchant_id=:merchant and p.kind=inbox.kind and p.source_id=inbox.entryId)";
-    @Query(value="select entryId,kind from ("+UNPRINTED+") pending order by createdAt desc,entryId desc,kind",countQuery="select count(*) from ("+UNPRINTED+") pending",nativeQuery=true)
+    @Query(value="select entryId,kind from ("+UNPRINTED+") pending order by createdAt asc,entryId asc,kind",countQuery="select count(*) from ("+UNPRINTED+") pending",nativeQuery=true)
     Page<Entry> unprinted(@Param("merchant") Long merchant,@Param("office") boolean office,@Param("q") String query,Pageable page);
 }
