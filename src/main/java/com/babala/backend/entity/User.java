@@ -14,7 +14,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 public class User {
     @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
     @Column(nullable=false, unique=true, length=150) private String email;
-    @Column(unique=true,length=20) private String phone;
+    @Column(length=20) private String phone;
     @Column(length=20) private String backupPhone;
     @Column(length=150) private String displayName;
     @Column(nullable=false, length=255) private String password;

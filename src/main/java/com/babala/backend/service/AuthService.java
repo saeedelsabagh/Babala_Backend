@@ -47,7 +47,7 @@ public class AuthService {
     }
     private User createUser(com.babala.backend.dto.auth.RegisterRequest request,String roleName) {
         passwords.validate(request.password());
-        if(users.existsByEmail(request.email().trim().toLowerCase(Locale.ROOT))||users.existsByPhone(request.phone()))throw new ConflictException("Email or phone is already registered");
+        if(users.existsByEmail(request.email().trim().toLowerCase(Locale.ROOT)))throw new ConflictException("Email is already registered");
         var user=new User();user.setDisplayName(request.fullName().trim());user.setEmail(request.email().trim().toLowerCase(Locale.ROOT));user.setPhone(request.phone());user.setBackupPhone(request.backupPhone());
         user.setPassword(encoder.encode(request.password()));users.save(user);
         var role=roles.findByName(roleName).orElseThrow(() -> new IllegalStateException("Required role is missing"));

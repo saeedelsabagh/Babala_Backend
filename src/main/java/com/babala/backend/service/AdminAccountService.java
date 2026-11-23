@@ -23,8 +23,7 @@ public class AdminAccountService {
             throw new BusinessRuleException("Current password is incorrect");
         String email=input.email().trim().toLowerCase(Locale.ROOT);
         String phone=input.phone()==null?null:input.phone().trim();
-        if(users.findByEmail(email).filter(other->!other.getId().equals(user.getId())).isPresent()
-            ||phone!=null&&users.findByPhone(phone).filter(other->!other.getId().equals(user.getId())).isPresent())throw new ConflictException("Email or phone is already registered");
+        if(users.findByEmail(email).filter(other->!other.getId().equals(user.getId())).isPresent())throw new ConflictException("Email is already registered");
         if(input.newPassword()!=null&&!input.newPassword().isEmpty()) {passwords.validate(input.newPassword());user.setPassword(encoder.encode(input.newPassword()));}
         if(!user.getEmail().equals(email))user.setVerified(false);
         tokens.deleteForUser(user.getId());

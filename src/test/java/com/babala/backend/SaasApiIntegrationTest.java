@@ -80,6 +80,15 @@ class SaasApiIntegrationTest {
         if(address!=null)payload.put("shippingAddress",address);
         return body(send(post("/api/customer/orders"),customer,payload).andExpect(status().isCreated()).andReturn());
     }
+    @Test void sharedMobileAllowsDifferentAccountsButRequiresEmailLogin() throws Exception {
+        String suffix=UUID.randomUUID().toString();String phone="01019999991";
+        String first="shared-customer-"+suffix+"@example.test",second="shared-merchant-"+suffix+"@example.test";
+        registerCustomer(first,phone);registerMerchant(second,phone,"Shared mobile merchant");
+        send(get("/api/auth/me"),login(first),null).andExpect(status().isOk()).andExpect(jsonPath("$.email").value(first));
+        send(get("/api/auth/me"),login(second),null).andExpect(status().isOk()).andExpect(jsonPath("$.email").value(second));
+        send(post("/api/auth/login"),null,Map.of("identifier",phone,"password",TestSecrets.password())).andExpect(status().isUnauthorized());
+        send(post("/api/auth/register/customer"),null,account(first,"01019999992")).andExpect(status().isConflict());
+    }
     @Test void addressDefaultIsExplicitAndForeignAddressesStayPrivate() throws Exception {
         JsonNode original=body(send(get("/api/customer/addresses/default"),customer,null).andExpect(status().isOk()).andReturn());
         JsonNode added=body(send(post("/api/customer/addresses"),customer,Map.of("addressName","Second","governorate","Cairo","city","Maadi","street","Second address")).andExpect(status().isCreated()).andReturn());

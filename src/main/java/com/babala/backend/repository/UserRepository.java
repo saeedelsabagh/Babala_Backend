@@ -30,7 +30,5 @@ public interface UserRepository extends JpaRepository<User,Long> {
     @Query(SECURITY_SELECT+" where u.phone=:phone")
     List<AccountSecurityView> securityByPhone(@Param("phone") String phone);
     Optional<User> findByEmail(String email);
-    Optional<User> findByPhone(String phone);
     boolean existsByEmail(String email);
-    boolean existsByPhone(String phone);
 }

@@ -17,7 +17,7 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Transactional(readOnly=true)
     public UserPrincipal loadById(Long id) { return principal(users.securityById(id)); }
     private UserPrincipal principal(List<AccountSecurityView> rows) {
-        if(rows.isEmpty())throw new UsernameNotFoundException("Invalid login credentials");
+        if(rows.isEmpty()||rows.stream().map(AccountSecurityView::getId).distinct().count()!=1)throw new UsernameNotFoundException("Invalid login credentials");
         var account=rows.get(0);
         var roles=rows.stream().map(AccountSecurityView::getRoleName).filter(Objects::nonNull).distinct().toList();
         return new UserPrincipal(account.getId(),account.getEmail(),account.getPassword(),roles,
