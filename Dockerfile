@@ -7,7 +7,10 @@ RUN mvn --batch-mode --no-transfer-progress -DskipTests package
 
 FROM eclipse-temurin:17-jre-jammy
 WORKDIR /app
-RUN groupadd --gid 10001 babala && useradd --uid 10001 --gid babala --no-create-home babala
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 babala && useradd --uid 10001 --gid babala --no-create-home babala
 COPY --from=build --chown=10001:10001 /build/target/*.jar /app/app.jar
 USER 10001:10001
 ENV PORT=10000
